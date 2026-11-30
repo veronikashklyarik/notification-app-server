@@ -174,4 +174,69 @@ class ScheduleFormTest extends TestCase
             ->assertHasErrors(['name'])
             ->assertDontSeeHtml('border-danger-tint-border');
     }
+
+    public function test_picking_a_month_day_clears_its_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Pay rent')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'months')
+            ->set('cyclical_month_days', [])
+            ->call('save')
+            ->assertHasErrors(['cyclical_month_days'])
+            ->set('cyclical_month_days', [5])
+            ->assertHasNoErrors()
+            ->assertDontSee(__('Pick at least one day of the month.'));
+    }
+
+    public function test_picking_a_month_clears_its_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Car insurance')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'years')
+            ->call('save')
+            ->assertHasErrors(['cyclical_year_months'])
+            ->set('cyclical_year_months', [3])
+            ->assertHasNoErrors();
+    }
+
+    public function test_picking_a_week_day_clears_its_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Gym')
+            ->set('schedule_type', ScheduleType::WeekDays->value)
+            ->set('week_days', [])
+            ->call('save')
+            ->assertHasErrors(['week_days'])
+            ->call('toggleWeekDay', 2)
+            ->assertHasNoErrors();
+    }
+
+    public function test_adding_a_date_clears_its_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Dentist')
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->call('save')
+            ->assertHasErrors(['specific_dates'])
+            ->call('addSpecificDate', now()->addDays(3)->format('Y-m-d'))
+            ->assertHasNoErrors();
+    }
+
+    public function test_switching_type_drops_the_other_types_errors_but_keeps_the_name_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->call('save')
+            ->assertHasErrors(['name', 'specific_dates'])
+            ->set('schedule_type', ScheduleType::EveryDay->value)
+            ->assertHasErrors(['name'])
+            ->assertHasNoErrors(['specific_dates']);
+    }
 }

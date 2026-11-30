@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Schedules\Forms\ScheduleForm;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -364,6 +365,29 @@ trait HasScheduleFields
         return null;
     }
 
+    /**
+     * A changed field drops its own error, so "Pick at least one month" goes
+     * once a month is picked; errors on single entries (a duplicate time)
+     * are handled by the per-field hooks. A new type drops every error but
+     * the name's, since the old type's fields are gone from the sheet.
+     */
+    public function updated(string $property): void
+    {
+        $field = Str::before($property, '.');
+
+        if ($field === 'schedule_type') {
+            $otherFields = array_diff($this->getErrorBag()->keys(), ['name', 'description']);
+
+            if ($otherFields !== []) {
+                $this->resetErrorBag($otherFields);
+            }
+
+            return;
+        }
+
+        $this->resetErrorBag($field);
+    }
+
     public function addTime(): void
     {
         $next = $this->nextAvailableTime($this->times);
@@ -397,7 +421,7 @@ trait HasScheduleFields
 
     public function toggleWeekDay(int $day): void
     {
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
 
         foreach ($this->week_days as $index => $entry) {
             if ((int) $entry['day'] === $day) {
@@ -433,7 +457,7 @@ trait HasScheduleFields
             ->values()
             ->all();
 
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function toggleWeekDaysPerDay(): void
@@ -449,7 +473,7 @@ trait HasScheduleFields
             }
         }
 
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
         $this->resetErrorBag('week_days_shared_times.*');
     }
 
@@ -463,7 +487,7 @@ trait HasScheduleFields
             }
         }
         $this->resetErrorBag('week_days_shared_times.*');
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function removeWeekDaysSharedTime(int $timeIndex): void
@@ -479,7 +503,7 @@ trait HasScheduleFields
             }
         }
         $this->resetErrorBag('week_days_shared_times.*');
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function updatedWeekDaysSharedTimes(mixed $value, ?string $key = null): void
@@ -536,7 +560,7 @@ trait HasScheduleFields
         if ($next !== null) {
             $this->week_days[$dayIndex]['times'][] = $next;
         }
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function removeWeekDayTime(int $dayIndex, int $timeIndex): void
@@ -544,7 +568,7 @@ trait HasScheduleFields
         if (count($this->week_days[$dayIndex]['times'] ?? []) > 1) {
             array_splice($this->week_days[$dayIndex]['times'], $timeIndex, 1);
         }
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     /**
@@ -565,13 +589,13 @@ trait HasScheduleFields
             $this->specific_dates[] = ['date' => $date, 'times' => ['09:00']];
             usort($this->specific_dates, fn ($a, $b) => strcmp($a['date'], $b['date']));
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function removeSpecificDate(int $index): void
     {
         array_splice($this->specific_dates, $index, 1);
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function addTimeToDate(int $index): void
@@ -581,7 +605,7 @@ trait HasScheduleFields
         if ($next !== null) {
             $this->specific_dates[$index]['times'][] = $next;
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function removeTimeFromDate(int $index, int $timeIndex): void
@@ -589,7 +613,7 @@ trait HasScheduleFields
         if (count($this->specific_dates[$index]['times'] ?? []) > 1) {
             array_splice($this->specific_dates[$index]['times'], $timeIndex, 1);
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     // -------------------------------------------------------------------------
