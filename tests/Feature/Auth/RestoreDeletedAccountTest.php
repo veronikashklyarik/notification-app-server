@@ -165,20 +165,6 @@ class RestoreDeletedAccountTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_api_sign_in_restores_a_recently_deleted_account(): void
-    {
-        $user = User::factory()->create(['email' => 'jane@example.com']);
-        $this->deleteAccount($user);
-
-        $this->postJson(route('api.v1.auth.login'), [
-            'email' => 'jane@example.com',
-            'password' => 'password',
-            'device_name' => 'phone',
-        ])->assertOk()->assertJsonStructure(['token', 'refresh_token']);
-
-        $this->assertNotSoftDeleted('users', ['id' => $user->id]);
-    }
-
     public function test_restoring_by_password_emails_the_owner(): void
     {
         NotificationFacade::fake();

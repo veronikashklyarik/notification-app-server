@@ -16,14 +16,13 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'google_id', 'avatar', 'timezone', 'locale'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, Prunable, SoftDeletes;
+    use HasFactory, Notifiable, Prunable, SoftDeletes;
 
     /**
      * Days a deleted account can still be restored by signing in, before it is erased.
@@ -32,7 +31,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
 
     /**
      * Accounts deleted more than RESTORE_DAYS ago are erased for good; reminders, history,
-     * push subscriptions and device tokens go with them via cascading foreign keys.
+     * and push subscriptions go with them via cascading foreign keys.
      *
      * @return Builder<self>
      */
@@ -42,7 +41,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
-     * Remove what the database does not cascade: the avatar file, API tokens and reset tokens.
+     * Remove what the database does not cascade: the avatar file and reset tokens.
      */
     protected function pruning(): void
     {
@@ -50,7 +49,6 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             Storage::disk('public')->delete($this->avatar);
         }
 
-        $this->tokens()->delete();
         DB::table('password_reset_tokens')->where('email', $this->email)->delete();
     }
 
@@ -102,16 +100,6 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     public function notificationEvents(): HasMany
     {
         return $this->hasMany(NotificationEvent::class);
-    }
-
-    /**
-     * Get the device tokens for the user.
-     *
-     * @return HasMany<DeviceToken, $this>
-     */
-    public function deviceTokens(): HasMany
-    {
-        return $this->hasMany(DeviceToken::class);
     }
 
     /**

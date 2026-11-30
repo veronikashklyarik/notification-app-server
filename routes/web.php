@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\EmailVerificationNoticeController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
@@ -10,6 +9,7 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResendVerificationEmailController;
 use App\Http\Controllers\Auth\ResetPasswordController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SwitchLocaleController;
 use App\Http\Middleware\EnsureRegistrationIsEnabled;
 use App\Livewire\CatchUp;

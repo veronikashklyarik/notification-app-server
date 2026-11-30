@@ -6,7 +6,7 @@ use App\Livewire\Profile;
 use App\Models\Notification as Reminder;
 use App\Models\PushSubscription;
 use App\Models\User;
-use App\Notifications\WebEmailVerificationNotification;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +29,7 @@ class ProfileTest extends TestCase
             ->test(Profile::class)
             ->call('sendVerificationEmail');
 
-        Notification::assertSentTo($user, WebEmailVerificationNotification::class);
+        Notification::assertSentTo($user, VerifyEmail::class);
     }
 
     public function test_send_verification_email_does_not_send_when_already_verified(): void
@@ -297,7 +297,7 @@ class ProfileTest extends TestCase
         $this->assertSame('new@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
 
-        Notification::assertSentTo($user, WebEmailVerificationNotification::class);
+        Notification::assertSentTo($user, VerifyEmail::class);
     }
 
     public function test_changing_email_requires_the_correct_password(): void

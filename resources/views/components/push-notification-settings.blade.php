@@ -1,6 +1,6 @@
 @auth
 <div
-    x-data="pushNotificationSettings('{{ __('Disabling…') }}', '{{ __('Disable') }}', '{{ __('Enabling…') }}', '{{ __('Enable') }}')"
+    x-data="pushNotificationSettings('{{ __('Disabling…') }}', '{{ __('Disable') }}', '{{ __('Enabling…') }}', '{{ __('Enable') }}', @js(config('services.vapid.public_key')))"
     x-init="init()"
     x-cloak
     x-show="supported"
@@ -114,7 +114,7 @@
 </div>
 
 <script>
-function pushNotificationSettings(txtDisabling, txtDisable, txtEnabling, txtEnable) {
+function pushNotificationSettings(txtDisabling, txtDisable, txtEnabling, txtEnable, vapidPublicKey) {
     return {
         supported: false,
         state: 'prompt',   // 'subscribed' | 'prompt' | 'denied' | 'ios-not-installed'
@@ -220,13 +220,11 @@ function pushNotificationSettings(txtDisabling, txtDisable, txtEnabling, txtEnab
                     return; // dismissed — let them try again
                 }
 
-                const r = await fetch('/api/v1/push-subscriptions/vapid-public-key', { headers: { Accept: 'application/json' } });
-                if (!r.ok) { return; }
-                const { public_key } = await r.json();
+                if (!vapidPublicKey) { return; }
 
                 this.subscription = await this.reg.pushManager.subscribe({
                     userVisibleOnly: true,
-                    applicationServerKey: this.urlBase64ToUint8Array(public_key),
+                    applicationServerKey: this.urlBase64ToUint8Array(vapidPublicKey),
                 });
 
                 const json = this.subscription.toJSON();
