@@ -578,7 +578,7 @@ class FlexibleScheduleTest extends TestCase
             ->set('schedule_type', ScheduleType::EveryDay->value)
             ->set('times', ['08:00', '08:00'])
             ->call('save')
-            ->assertHasErrors(['times']);
+            ->assertHasErrors(['times.1']);
 
         $this->assertDatabaseMissing('notifications', ['name' => 'Vitamin D']);
     }

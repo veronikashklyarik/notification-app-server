@@ -116,11 +116,11 @@ class NotificationCreateTest extends TestCase
             ->set('name', 'Vitamins')
             ->set('times', ['08:00', '08:00'])
             ->call('save')
-            ->assertHasErrors('times');
+            ->assertHasErrors('times.1');
 
         $this->assertSame(
             '08:00 is already in the list — pick another time.',
-            $component->errors()->first('times')
+            $component->errors()->first('times.1')
         );
     }
 

@@ -48,7 +48,7 @@
                     <span class="w-10 shrink-0 h-9 flex items-center text-[14px] font-semibold text-text-secondary">{{ $weekDayNames[(int) $entry['day']] ?? '' }}</span>
                     <div class="flex flex-wrap items-center gap-2 flex-1">
                         @foreach($entryTimes as $timeIndex => $time)
-                            <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days.$dayIndex.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="weekday-{{ $dayIndex }}-{{ $entry['day'] }}-time-{{ $timeIndex }}">
+                            <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days.$dayIndex.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="weekday-{{ $dayIndex }}-{{ $entry['day'] }}-time-{{ $timeIndex }}" @if($errors->has("week_days.$dayIndex.times.$timeIndex")) data-error-anchor @endif>
                                 <input type="time" wire:model.live="week_days.{{ $dayIndex }}.times.{{ $timeIndex }}" class="w-[58px] text-[14px] font-medium text-ink bg-transparent outline-none">
                                 @if(count($entryTimes) > 1)
                                     <button type="button" wire:click="removeWeekDayTime({{ $dayIndex }}, {{ $timeIndex }})" class="w-5 h-5 rounded-full flex items-center justify-center text-text-tertiary" aria-label="{{ __('Remove time') }}">
@@ -76,7 +76,7 @@
         <div class="flex flex-wrap gap-2">
             @foreach($week_days_shared_times as $timeIndex => $time)
                 <div class="flex flex-col" wire:key="shared-time-{{ $timeIndex }}">
-                    <div class="flex items-center gap-1 pl-3 pr-1.5 h-10 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days_shared_times.$timeIndex") ? 'border-danger' : 'border-border' }}">
+                    <div class="flex items-center gap-1 pl-3 pr-1.5 h-10 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days_shared_times.$timeIndex") ? 'border-danger' : 'border-border' }}" @if($errors->has("week_days_shared_times.$timeIndex")) data-error-anchor @endif>
                         <input type="time" wire:model.live="week_days_shared_times.{{ $timeIndex }}" class="w-[72px] text-[14px] font-medium text-ink bg-transparent outline-none">
                         @if(count($week_days_shared_times) > 1)
                             <button type="button" wire:click="removeWeekDaysSharedTime({{ $timeIndex }})" class="w-6 h-6 rounded-full flex items-center justify-center text-text-tertiary" aria-label="{{ __('Remove time') }}">

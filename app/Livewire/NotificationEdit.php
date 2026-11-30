@@ -55,6 +55,7 @@ class NotificationEdit extends Component
         $this->cyclical_year_day = $notification->cyclical_year_day;
         $this->cyclical_year_use_weekday = $notification->cyclical_year_use_weekday ?? false;
         $this->cyclical_use_for = $notification->cyclical_use_for;
+        $this->cyclical_on_off = $notification->cyclical_unit === 'days' && (bool) $notification->cyclical_use_for;
         $this->cyclical_pause_for = $notification->cyclical_pause_for;
         $this->times = $notification->times ?? ['08:00'];
         $this->starts_at = $notification->starts_at?->format('Y-m-d');

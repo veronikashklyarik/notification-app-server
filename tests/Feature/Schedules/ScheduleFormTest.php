@@ -157,7 +157,7 @@ class ScheduleFormTest extends TestCase
             ->test(NotificationCreate::class)
             ->set('name', 'Pill course')
             ->set('schedule_type', ScheduleType::Cyclical->value)
-            ->set('cyclical_unit', 'days')
+            ->call('selectCyclicalMode', 'on_off_days')
             ->set('cyclical_use_for', 21)
             ->set('cyclical_pause_for', null)
             ->call('save')
@@ -238,5 +238,143 @@ class ScheduleFormTest extends TestCase
             ->set('schedule_type', ScheduleType::EveryDay->value)
             ->assertHasErrors(['name'])
             ->assertHasNoErrors(['specific_dates']);
+    }
+
+    public function test_saving_a_repeated_time_marks_the_repeat_and_fixing_either_copy_clears_it(): void
+    {
+        $component = Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Vitamins')
+            ->set('times', ['08:00', '09:00', '08:00'])
+            ->call('save')
+            ->assertHasErrors(['times.2'])
+            ->assertHasNoErrors(['times', 'times.0'])
+            ->assertSee(__(':time is already in the list — pick another time.', ['time' => '08:00']));
+
+        $component->set('times.0', '07:00')
+            ->assertHasNoErrors();
+    }
+
+    public function test_a_repeated_time_in_a_hidden_list_does_not_block_saving(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('name', 'Gym')
+            ->set('times', ['08:00', '08:00'])
+            ->set('schedule_type', ScheduleType::WeekDays->value)
+            ->set('week_days', [['day' => 1, 'times' => ['18:00']]])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $user->reminders()->count());
+    }
+
+    public function test_a_repeated_week_day_time_is_marked_on_its_day(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Gym')
+            ->set('schedule_type', ScheduleType::WeekDays->value)
+            ->set('week_days_per_day', true)
+            ->set('week_days', [['day' => 1, 'times' => ['18:00']], ['day' => 3, 'times' => ['09:00', '09:00']]])
+            ->call('save')
+            ->assertHasErrors(['week_days.1.times.1']);
+    }
+
+    public function test_a_repeated_shared_week_day_time_is_marked_in_the_shared_list(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Gym')
+            ->set('schedule_type', ScheduleType::WeekDays->value)
+            ->set('week_days_shared_times', ['09:00', '09:00'])
+            ->set('week_days', [['day' => 1, 'times' => ['09:00', '09:00']]])
+            ->call('save')
+            ->assertHasErrors(['week_days_shared_times.1'])
+            ->assertHasNoErrors(['week_days.0.times.1']);
+    }
+
+    public function test_a_repeated_time_on_a_date_is_marked_on_that_date(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Dentist')
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->set('specific_dates', [['date' => now()->addDays(3)->format('Y-m-d'), 'times' => ['09:00', '09:00']]])
+            ->call('save')
+            ->assertHasErrors(['specific_dates.0.times.1']);
+    }
+
+    public function test_typing_a_name_clears_its_error(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->call('save')
+            ->assertHasErrors(['name'])
+            ->set('name', 'Vitamins')
+            ->assertHasNoErrors();
+    }
+
+    public function test_an_end_before_the_start_is_shown_at_the_end_date_and_clears_with_a_new_start(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Course')
+            ->set('starts_at', '2039-03-10')
+            ->set('ends_at', '2039-03-01')
+            ->call('save')
+            ->assertHasErrors(['ends_at' => 'after_or_equal'])
+            ->assertSee(__('It can’t end before it starts.'))
+            ->assertSeeHtml('data-more-options')
+            ->set('starts_at', '2039-02-20')
+            ->assertHasNoErrors();
+    }
+
+    public function test_a_year_day_error_highlights_the_cycle_card(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Car insurance')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'years')
+            ->set('cyclical_year_months', [3])
+            ->set('cyclical_year_day', 40)
+            ->call('save')
+            ->assertHasErrors(['cyclical_year_day'])
+            ->assertSeeHtml('border-danger-tint-border');
+    }
+
+    public function test_emptying_active_for_keeps_the_on_off_mode_and_says_what_is_missing(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Pill course')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->call('selectCyclicalMode', 'on_off_days')
+            ->set('cyclical_use_for', null)
+            ->assertSee(__('Active for'))
+            ->call('save')
+            ->assertHasErrors(['cyclical_use_for' => 'required'])
+            ->assertSee(__('Enter how many days it’s on.'));
+    }
+
+    public function test_an_on_off_reminder_opens_in_the_on_off_mode(): void
+    {
+        $user = User::factory()->create();
+        $notification = Notification::factory()->for($user)->create([
+            'schedule_type' => ScheduleType::Cyclical,
+            'cyclical_value' => 1,
+            'cyclical_unit' => 'days',
+            'cyclical_use_for' => 21,
+            'cyclical_pause_for' => 7,
+            'times' => ['09:00'],
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(NotificationEdit::class, ['notification' => $notification])
+            ->assertSet('cyclical_on_off', true)
+            ->assertSee(__('Then off for'));
     }
 }

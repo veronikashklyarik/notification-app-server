@@ -56,13 +56,14 @@ class CyclicalForm extends ScheduleForm
 
         if ($unit === 'years') {
             $rules['cyclical_year_months'] = ['required', 'array', 'min:1'];
+            $rules['cyclical_year_day'] = ['nullable', 'integer', 'between:1,31'];
             if (! empty($input['cyclical_year_use_weekday'])) {
                 $rules['cyclical_month_position'] = ['required', 'string', Rule::in(self::POSITIONS)];
                 $rules['cyclical_month_weekday'] = ['required', 'integer', 'between:1,7'];
             }
         }
 
-        if ($unit === 'days' && ! empty($input['cyclical_use_for'])) {
+        if ($unit === 'days' && ! empty($input['cyclical_on_off'])) {
             $rules['cyclical_use_for'] = ['required', 'integer', 'min:1'];
             $rules['cyclical_pause_for'] = ['required', 'integer', 'min:0'];
         }

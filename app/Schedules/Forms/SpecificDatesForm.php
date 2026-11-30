@@ -48,6 +48,16 @@ class SpecificDatesForm extends ScheduleForm
         ];
     }
 
+    public function repeatedTimes(array $input): array
+    {
+        $repeats = [];
+        foreach ($input['specific_dates'] ?? [] as $index => $entry) {
+            $repeats += $this->repeatsIn($entry['times'] ?? [], "specific_dates.$index.times");
+        }
+
+        return $repeats;
+    }
+
     /**
      * Lists the dates, and says it ends after them unless it is off anyway.
      */

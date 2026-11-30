@@ -1,6 +1,6 @@
 @php
     $cyclicalDayLabels = [1 => __('Mo'), 2 => __('Tu'), 3 => __('We'), 4 => __('Th'), 5 => __('Fr'), 6 => __('Sa'), 7 => __('Su')];
-    $onOffMode = $cyclical_unit === 'days' && $cyclical_use_for;
+    $onOffMode = $cyclical_unit === 'days' && $cyclical_on_off;
 @endphp
 
 {{-- Repeat-every-N vs on/off-days cycle --}}

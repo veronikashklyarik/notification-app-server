@@ -37,6 +37,7 @@ trait HasScheduleFields
             'cyclical_use_for.min' => __('Enter how many days it’s on.'),
             'cyclical_pause_for.required' => __('Enter how many days it’s off.'),
             'cyclical_pause_for.min' => __('Enter how many days it’s off.'),
+            'ends_at.after_or_equal' => __('It can’t end before it starts.'),
         ];
     }
 
@@ -77,6 +78,9 @@ trait HasScheduleFields
     public ?int $cyclical_year_day = null;
 
     public bool $cyclical_year_use_weekday = false;
+
+    /** The "On / off days" mode, kept apart so an emptied "Active for" stays in it. */
+    public bool $cyclical_on_off = false;
 
     public ?int $cyclical_use_for = null;
 
@@ -296,6 +300,9 @@ trait HasScheduleFields
      */
     public function selectCyclicalMode(string $mode): void
     {
+        $this->cyclical_on_off = $mode === 'on_off_days';
+        $this->resetErrorBag(['cyclical_use_for', 'cyclical_pause_for']);
+
         if ($mode === 'on_off_days') {
             $this->cyclical_unit = 'days';
             if (! $this->cyclical_use_for) {
@@ -329,47 +336,47 @@ trait HasScheduleFields
     }
 
     /**
-     * Blocks saving if any time group (the shared `times` list, or any one
-     * week-day's / specific-date's own list) contains a duplicate time.
+     * Blocks saving while a list of times holds the same time twice, and
+     * says so at each repeated time.
      */
     protected function assertNoDuplicateTimes(): void
     {
-        $duplicate = $this->firstDuplicateTime($this->times);
+        $messages = $this->repeatedTimeMessages();
 
-        foreach ($this->week_days as $entry) {
-            $duplicate ??= $this->firstDuplicateTime($entry['times'] ?? []);
-        }
-
-        foreach ($this->specific_dates as $entry) {
-            $duplicate ??= $this->firstDuplicateTime($entry['times'] ?? []);
-        }
-
-        if ($duplicate !== null) {
-            throw ValidationException::withMessages([
-                'times' => __(':time is already in the list — pick another time.', ['time' => $duplicate]),
-            ]);
+        if ($messages !== []) {
+            throw ValidationException::withMessages($messages);
         }
     }
 
-    /** @param array<int, string> $times */
-    private function firstDuplicateTime(array $times): ?string
+    /**
+     * Re-marks the repeated times after a time changed: a repeat fixed by
+     * editing either copy clears, a new one shows up.
+     */
+    private function refreshRepeatedTimeErrors(): void
     {
-        $counts = array_count_values($times);
+        $this->resetErrorBag(['times.*', 'week_days_shared_times.*', 'week_days.*.times.*', 'specific_dates.*.times.*']);
 
-        foreach ($times as $time) {
-            if (($counts[$time] ?? 0) > 1) {
-                return $time;
-            }
+        foreach ($this->repeatedTimeMessages() as $field => $message) {
+            $this->addError($field, $message);
         }
+    }
 
-        return null;
+    /**
+     * @return array<string, string>
+     */
+    private function repeatedTimeMessages(): array
+    {
+        return array_map(
+            fn (string $time) => __(':time is already in the list — pick another time.', ['time' => $time]),
+            $this->scheduleForm()->repeatedTimes($this->all()),
+        );
     }
 
     /**
      * A changed field drops its own error, so "Pick at least one month" goes
-     * once a month is picked; errors on single entries (a duplicate time)
-     * are handled by the per-field hooks. A new type drops every error but
-     * the name's, since the old type's fields are gone from the sheet.
+     * once a month is picked; a new start date drops the end date's error,
+     * and a changed time re-checks its list for repeats. A new type drops
+     * every error but the name's, since the old type's fields are gone.
      */
     public function updated(string $property): void
     {
@@ -386,6 +393,14 @@ trait HasScheduleFields
         }
 
         $this->resetErrorBag($field);
+
+        if ($field === 'starts_at') {
+            $this->resetErrorBag('ends_at');
+        }
+
+        if (in_array($field, ['times', 'week_days_shared_times', 'week_days', 'specific_dates'], true)) {
+            $this->refreshRepeatedTimeErrors();
+        }
     }
 
     public function addTime(): void
@@ -395,19 +410,6 @@ trait HasScheduleFields
             $this->times[] = $next;
         }
         $this->resetErrorBag('times.*');
-    }
-
-    public function updatedTimes(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)$/', $key, $m)) {
-            return;
-        }
-        $timeIndex = (int) $m[1];
-        $this->resetErrorBag("times.$timeIndex");
-        $counts = array_count_values($this->times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
     }
 
     public function removeTime(int $index): void
@@ -512,45 +514,11 @@ trait HasScheduleFields
             return;
         }
         $timeIndex = (int) $m[1];
-        $this->resetErrorBag("week_days_shared_times.$timeIndex");
-        $counts = array_count_values($this->week_days_shared_times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("week_days_shared_times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
-
         foreach ($this->week_days as $index => $entry) {
             $this->week_days[$index]['times'][$timeIndex] = $value;
         }
-    }
 
-    public function updatedWeekDays(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)\.times\.(\d+)$/', $key, $m)) {
-            return;
-        }
-        $dayIndex = (int) $m[1];
-        $timeIndex = (int) $m[2];
-        $this->resetErrorBag("week_days.$dayIndex.times.$timeIndex");
-        $times = $this->week_days[$dayIndex]['times'] ?? [];
-        $counts = array_count_values($times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("week_days.$dayIndex.times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
-    }
-
-    public function updatedSpecificDates(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)\.times\.(\d+)$/', $key, $m)) {
-            return;
-        }
-        $index = (int) $m[1];
-        $timeIndex = (int) $m[2];
-        $this->resetErrorBag("specific_dates.$index.times.$timeIndex");
-        $times = $this->specific_dates[$index]['times'] ?? [];
-        $counts = array_count_values($times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("specific_dates.$index.times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
+        $this->refreshRepeatedTimeErrors();
     }
 
     public function addWeekDayTime(int $dayIndex): void

@@ -41,6 +41,28 @@ class WeekDaysForm extends ScheduleForm
         ];
     }
 
+    /**
+     * The shared list when every day has the same times (the days copy it),
+     * otherwise each day's own list.
+     */
+    public function repeatedTimes(array $input): array
+    {
+        if (empty($input['week_days_per_day'])) {
+            $repeats = $this->repeatsIn($input['week_days_shared_times'] ?? [], 'week_days_shared_times');
+
+            if ($repeats !== []) {
+                return $repeats;
+            }
+        }
+
+        $repeats = [];
+        foreach ($input['week_days'] ?? [] as $dayIndex => $entry) {
+            $repeats += $this->repeatsIn($entry['times'] ?? [], "week_days.$dayIndex.times");
+        }
+
+        return $repeats;
+    }
+
     public function preview(Notification $draft): string
     {
         if (empty($draft->week_days)) {

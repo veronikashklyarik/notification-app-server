@@ -781,5 +781,6 @@
     "Pick at least one month.": "Wybierz co najmniej jeden miesiąc.",
     "Pick a day from 1 to 31.": "Wybierz dzień od 1 do 31.",
     "Enter how many days it’s on.": "Podaj, przez ile dni jest aktywne.",
-    "Enter how many days it’s off.": "Podaj, ile dni trwa przerwa."
+    "Enter how many days it’s off.": "Podaj, ile dni trwa przerwa.",
+    "It can’t end before it starts.": "Koniec nie może być przed początkiem."
 }

@@ -28,7 +28,7 @@
                 </span>
                 <div class="flex flex-wrap items-center gap-2 flex-1">
                     @foreach($dateTimes as $timeIndex => $time)
-                        <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("specific_dates.$index.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="date-{{ $index }}-{{ $dateStr }}-time-{{ $timeIndex }}">
+                        <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("specific_dates.$index.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="date-{{ $index }}-{{ $dateStr }}-time-{{ $timeIndex }}" @if($errors->has("specific_dates.$index.times.$timeIndex")) data-error-anchor @endif>
                             <input type="time" wire:model.live="specific_dates.{{ $index }}.times.{{ $timeIndex }}" class="w-[58px] text-[14px] font-medium text-ink bg-transparent outline-none">
                             @if(count($dateTimes) > 1)
                                 <button type="button" wire:click="removeTimeFromDate({{ $index }}, {{ $timeIndex }})" class="w-5 h-5 rounded-full flex items-center justify-center text-text-tertiary" aria-label="{{ __('Remove time') }}">

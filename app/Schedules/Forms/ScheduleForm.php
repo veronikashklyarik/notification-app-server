@@ -69,6 +69,38 @@ abstract class ScheduleForm
     }
 
     /**
+     * Times that repeat an earlier time in the same list, keyed by the field
+     * that shows the repeat ("times.1" => "08:00").
+     *
+     * @param  array<string, mixed>  $input  the sheet's current values
+     * @return array<string, string>
+     */
+    public function repeatedTimes(array $input): array
+    {
+        return $this->usesSharedTimes() ? $this->repeatsIn($input['times'] ?? [], 'times') : [];
+    }
+
+    /**
+     * @param  array<int, mixed>  $times
+     * @return array<string, string>
+     */
+    protected function repeatsIn(array $times, string $field): array
+    {
+        $seen = [];
+        $repeats = [];
+
+        foreach ($times as $index => $time) {
+            if (in_array($time, $seen, true)) {
+                $repeats["$field.$index"] = (string) $time;
+            } else {
+                $seen[] = $time;
+            }
+        }
+
+        return $repeats;
+    }
+
+    /**
      * The sentence under the sheet that sums up the reminder as set up so far.
      */
     abstract public function preview(Notification $draft): string;

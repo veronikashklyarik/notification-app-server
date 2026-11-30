@@ -781,5 +781,6 @@
     "Pick at least one month.": "Выберите хотя бы один месяц.",
     "Pick a day from 1 to 31.": "Выберите день от 1 до 31.",
     "Enter how many days it’s on.": "Укажите, сколько дней оно активно.",
-    "Enter how many days it’s off.": "Укажите, сколько дней перерыв."
+    "Enter how many days it’s off.": "Укажите, сколько дней перерыв.",
+    "It can’t end before it starts.": "Окончание не может быть раньше начала."
 }
