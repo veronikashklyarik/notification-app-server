@@ -44,11 +44,11 @@
         <div class="border-t border-border-light">
             @foreach($week_days as $dayIndex => $entry)
                 @php $entryTimes = $entry['times'] ?? ['09:00']; @endphp
-                <div class="flex items-start gap-2 {{ !$loop->first ? 'border-t border-border-light' : '' }} py-1.5 min-h-11" wire:key="weekday-{{ $entry['day'] }}">
+                <div class="flex items-start gap-2 {{ !$loop->first ? 'border-t border-border-light' : '' }} py-1.5 min-h-11" wire:key="weekday-{{ $dayIndex }}-{{ $entry['day'] }}">
                     <span class="w-10 shrink-0 h-9 flex items-center text-[14px] font-semibold text-text-secondary">{{ $weekDayNames[(int) $entry['day']] ?? '' }}</span>
                     <div class="flex flex-wrap items-center gap-2 flex-1">
                         @foreach($entryTimes as $timeIndex => $time)
-                            <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days.$dayIndex.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="weekday-{{ $entry['day'] }}-time-{{ $timeIndex }}">
+                            <div class="flex items-center gap-1 h-9 pl-3 pr-1.5 rounded-chip bg-canvas-sunken border {{ $errors->has("week_days.$dayIndex.times.$timeIndex") ? 'border-danger' : 'border-border' }}" wire:key="weekday-{{ $dayIndex }}-{{ $entry['day'] }}-time-{{ $timeIndex }}">
                                 <input type="time" wire:model.live="week_days.{{ $dayIndex }}.times.{{ $timeIndex }}" class="w-[58px] text-[14px] font-medium text-ink bg-transparent outline-none">
                                 @if(count($entryTimes) > 1)
                                     <button type="button" wire:click="removeWeekDayTime({{ $dayIndex }}, {{ $timeIndex }})" class="w-5 h-5 rounded-full flex items-center justify-center text-text-tertiary" aria-label="{{ __('Remove time') }}">

@@ -4,7 +4,11 @@ namespace App\Livewire\Concerns;
 
 use App\Enums\ScheduleType;
 use App\Enums\WeekDayPreset;
+use App\Models\Notification;
+use App\Schedules\Forms\ScheduleForm;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
@@ -82,14 +86,110 @@ trait HasScheduleFields
     #[Computed]
     public function scheduleDescription(): string
     {
-        return match ($this->schedule_type) {
-            ScheduleType::EveryDay->value => $this->everyDayDescription(),
-            ScheduleType::WeekDays->value => $this->weekDaysDescription(),
-            ScheduleType::Cyclical->value => $this->cyclicalDescription(),
-            ScheduleType::SpecificDates->value => $this->specificDatesDescription(),
-            ScheduleType::AsNeeded->value => __('No schedule — it never notifies. Mark it from its page whenever you take one, and History keeps count.'),
-            default => '',
-        };
+        return $this->scheduleForm()->preview($this->draftNotification());
+    }
+
+    /**
+     * The form for the type picked in the sheet; an unknown value falls back
+     * to Every day, which validation then turns down.
+     */
+    public function scheduleForm(): ScheduleForm
+    {
+        return (ScheduleType::tryFrom($this->schedule_type) ?? ScheduleType::EveryDay)->schedule()->form();
+    }
+
+    /**
+     * The reminder as set up in the sheet so far, unsaved, for the preview.
+     */
+    protected function draftNotification(): Notification
+    {
+        return (new Notification)->forceFill([
+            'schedule_type' => $this->schedule_type,
+            'times' => $this->times,
+            'week_days' => $this->week_days,
+            'specific_dates' => $this->specific_dates,
+            'every_n_days' => $this->every_n_days,
+            'cyclical_value' => $this->cyclical_value,
+            'cyclical_unit' => $this->cyclical_unit,
+            'cyclical_week_days' => $this->cyclical_week_days,
+            'cyclical_month_type' => $this->cyclical_month_type,
+            'cyclical_month_days' => $this->cyclical_month_days,
+            'cyclical_month_position' => $this->cyclical_month_position,
+            'cyclical_month_weekday' => $this->cyclical_month_weekday,
+            'cyclical_year_months' => $this->cyclical_year_months,
+            'cyclical_year_day' => $this->cyclical_year_day,
+            'cyclical_year_use_weekday' => $this->cyclical_year_use_weekday,
+            'cyclical_use_for' => $this->cyclical_use_for,
+            'cyclical_pause_for' => $this->cyclical_pause_for,
+            'starts_at' => $this->starts_at ?: null,
+            'ends_at' => $this->ends_at ?: null,
+            'is_active' => $this->is_active,
+            'reminder_interval' => $this->reminderInterval,
+        ]);
+    }
+
+    /**
+     * The sheet's rules: the fields every reminder has, made stricter by the
+     * picked type's own rules.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    protected function scheduleRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'schedule_type' => ['required', Rule::enum(ScheduleType::class)],
+            'week_days' => ['nullable', 'array'],
+            'week_days.*.day' => ['integer', 'between:1,7'],
+            'week_days.*.times' => ['nullable', 'array'],
+            'week_days.*.times.*' => ['date_format:H:i'],
+            'specific_dates' => ['nullable', 'array'],
+            'specific_dates.*.date' => ['date_format:Y-m-d'],
+            'specific_dates.*.times' => ['nullable', 'array'],
+            'specific_dates.*.times.*' => ['date_format:H:i'],
+            'every_n_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'cyclical_value' => ['nullable', 'integer', 'min:1'],
+            'cyclical_unit' => ['nullable', 'string', Rule::in(['days', 'weeks', 'months', 'years'])],
+            'cyclical_week_days' => ['nullable', 'array'],
+            'cyclical_week_days.*' => ['integer', 'between:1,7'],
+            'cyclical_month_type' => ['nullable', 'string', Rule::in(['each', 'on_the'])],
+            'cyclical_month_days' => ['nullable', 'array'],
+            'cyclical_month_days.*' => ['integer', 'between:1,31'],
+            'cyclical_month_position' => ['nullable', 'string', Rule::in(['first', 'second', 'third', 'fourth', 'fifth', 'last'])],
+            'cyclical_month_weekday' => ['nullable', 'integer', 'between:1,7'],
+            'cyclical_year_months' => ['nullable', 'array'],
+            'cyclical_year_months.*' => ['integer', 'between:1,12'],
+            'cyclical_year_day' => ['nullable', 'integer', 'between:1,31'],
+            'cyclical_year_use_weekday' => ['boolean'],
+            'cyclical_use_for' => ['nullable', 'integer', 'min:1'],
+            'cyclical_pause_for' => ['nullable', 'integer', 'min:0'],
+            'times' => ['nullable', 'array'],
+            'times.*' => ['date_format:H:i'],
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'is_active' => ['boolean'],
+            'reminderInterval' => ['nullable', 'integer', Rule::in(array_keys(Notification::REMINDER_INTERVALS))],
+            ...$this->scheduleForm()->rules($this->all()),
+        ];
+    }
+
+    /**
+     * Validated values ready to save: types that keep times per day or per
+     * date don't keep the shared list.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    protected function scheduleAttributes(array $validated): array
+    {
+        if (! $this->scheduleForm()->usesSharedTimes()) {
+            $validated['times'] = null;
+        }
+
+        $validated['reminder_interval'] = $this->reminderInterval;
+
+        return $validated;
     }
 
     /**
@@ -436,10 +536,21 @@ trait HasScheduleFields
         $this->resetErrorBag('week_days.*');
     }
 
+    /**
+     * Ignores malformed and past dates: a date input fires `change` while the
+     * year is still being typed (e.g. "0002-04-12"), and iOS lets past days be
+     * picked. "Past" is judged in the user's timezone.
+     */
     public function addSpecificDate(string $date): void
     {
+        $today = now(Auth::user()->timezone ?? 'UTC')->format('Y-m-d');
+        $parsed = Carbon::canBeCreatedFromFormat($date, '!Y-m-d') ? Carbon::createFromFormat('!Y-m-d', $date) : null;
+        if ($parsed === null || $parsed->format('Y-m-d') !== $date || $date < $today) {
+            return;
+        }
+
         $existing = array_column($this->specific_dates, 'date');
-        if ($date && ! in_array($date, $existing)) {
+        if (! in_array($date, $existing)) {
             $this->specific_dates[] = ['date' => $date, 'times' => ['09:00']];
             usort($this->specific_dates, fn ($a, $b) => strcmp($a['date'], $b['date']));
         }

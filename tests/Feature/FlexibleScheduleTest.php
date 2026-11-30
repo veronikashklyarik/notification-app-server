@@ -81,6 +81,71 @@ class FlexibleScheduleTest extends TestCase
         $this->assertCount(1, $component->get('specific_dates'));
     }
 
+    public function test_malformed_and_past_specific_dates_are_ignored(): void
+    {
+        $user = User::factory()->create();
+
+        Carbon::setTestNow('2039-07-10 10:00:00');
+
+        $component = Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->call('addSpecificDate', '0002-04-12')
+            ->call('addSpecificDate', '2039-02-30')
+            ->call('addSpecificDate', 'not-a-date')
+            ->call('addSpecificDate', '2039-07-01')
+            ->call('addSpecificDate', '2039-07-09')
+            ->call('addSpecificDate', '2039-07-10');
+
+        $this->assertSame(['2039-07-10'], array_column($component->get('specific_dates'), 'date'));
+    }
+
+    public function test_past_specific_dates_are_judged_in_the_users_timezone(): void
+    {
+        // 23:30 UTC on the 9th is already the 10th in Warsaw.
+        Carbon::setTestNow('2039-07-09 23:30:00');
+        $user = User::factory()->create(['timezone' => 'Europe/Warsaw']);
+
+        $component = Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->call('addSpecificDate', '2039-07-09')
+            ->call('addSpecificDate', '2039-07-10');
+
+        $this->assertSame(['2039-07-10'], array_column($component->get('specific_dates'), 'date'));
+    }
+
+    public function test_date_and_weekday_rows_are_keyed_by_position_so_moved_rows_are_rebuilt(): void
+    {
+        Carbon::setTestNow('2039-07-10 10:00:00');
+        $user = User::factory()->create(['timezone' => 'UTC']);
+
+        // The time inputs bind by index: a row reused at a new position would write into its neighbour.
+        Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::SpecificDates->value)
+            ->call('addSpecificDate', '2039-08-01')
+            ->call('addSpecificDate', '2039-07-20')
+            ->assertSeeHtml('wire:key="date-0-2039-07-20"')
+            ->assertSeeHtml('wire:key="date-1-2039-08-01"')
+            ->call('removeSpecificDate', 0)
+            ->assertSeeHtml('wire:key="date-0-2039-08-01"')
+            ->assertSeeHtml('wire:model.live="specific_dates.0.times.0"');
+
+        $component = Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::WeekDays->value);
+
+        if (! $component->get('week_days_per_day')) {
+            $component->call('toggleWeekDaysPerDay');
+        }
+
+        $component->call('toggleWeekDay', 3)
+            ->call('toggleWeekDay', 1)
+            ->assertSeeHtml('wire:key="weekday-0-1"')
+            ->assertSeeHtml('wire:key="weekday-1-3"');
+    }
+
     public function test_specific_dates_events_are_generated_for_future_dates(): void
     {
         $user = User::factory()->create(['timezone' => 'UTC']);

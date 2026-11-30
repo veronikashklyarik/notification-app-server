@@ -7,10 +7,9 @@ use App\Livewire\Concerns\FormatsDuration;
 use App\Models\Notification;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -19,8 +18,6 @@ class NotificationShow extends Component
     use AuthorizesRequests, FormatsDuration;
 
     public Notification $notification;
-
-    public Collection $upcomingEvents;
 
     public Collection $recentEvents;
 
@@ -32,7 +29,11 @@ class NotificationShow extends Component
 
     public int $totalCount = 0;
 
-    public ?int $avgMarkMinutes = null;
+    /** How many done marks it takes before "usually marked within" is shown. */
+    public const int MIN_MARKS_FOR_TYPICAL_DELAY = 3;
+
+    /** The median time from a reminder to its done mark, in minutes; null with too few marks. */
+    public ?int $typicalMarkMinutes = null;
 
     public int $recentEventsLimit = 5;
 
@@ -74,20 +75,6 @@ class NotificationShow extends Component
         $this->loadEvents();
     }
 
-    public function markNow(): void
-    {
-        $this->authorize('update', $this->notification);
-
-        $this->notification->events()->create([
-            'user_id' => Auth::id(),
-            'scheduled_at' => now(),
-            'status' => EventStatus::Done,
-            'completed_at' => now(),
-        ]);
-
-        $this->loadEvents();
-    }
-
     public function markCancelled(string $eventId): void
     {
         $event = $this->notification->events()->findOrFail($eventId);
@@ -114,34 +101,20 @@ class NotificationShow extends Component
         $this->loadEvents();
     }
 
+    /**
+     * A schedule panel changed the reminder: its marks and stats move with it.
+     */
+    #[On('schedule-changed')]
+    public function refreshAfterScheduleChange(): void
+    {
+        $this->notification->refresh();
+        $this->loadEvents();
+    }
+
     public function loadMoreRecent(): void
     {
         $this->recentEventsLimit += 10;
         $this->loadEvents();
-    }
-
-    public function repeatCourse(): void
-    {
-        $this->authorize('update', $this->notification);
-
-        $clone = $this->notification->replicate();
-        $clone->starts_at = now()->startOfDay();
-        $clone->ends_at = $this->repeatCourseEndDate();
-        $clone->is_active = true;
-        $clone->save();
-
-        $this->redirect(route('notifications.show', $clone));
-    }
-
-    public function repeatCourseEndDate(): ?Carbon
-    {
-        if (! $this->notification->starts_at || ! $this->notification->ends_at) {
-            return null;
-        }
-
-        $durationDays = $this->notification->starts_at->diffInDays($this->notification->ends_at);
-
-        return now()->startOfDay()->addDays($durationDays);
     }
 
     public function confirmDelete(): void
@@ -165,6 +138,28 @@ class NotificationShow extends Component
         $this->redirect(route('notifications.index'));
     }
 
+    /**
+     * The "usually marked within" duration: minutes and hours as on Home,
+     * days and hours past a day, and "<1 min" for marks made right away.
+     */
+    public function formatMarkDelay(int $minutes): string
+    {
+        if ($minutes < 1) {
+            return __('<1 min');
+        }
+
+        if ($minutes < 24 * 60) {
+            return $this->formatMinutes($minutes);
+        }
+
+        $days = intdiv($minutes, 24 * 60);
+        $hours = intdiv($minutes % (24 * 60), 60);
+
+        return $hours > 0
+            ? __(':days d :hours h', ['days' => $days, 'hours' => $hours])
+            : __(':count d', ['count' => $days]);
+    }
+
     public function render(): View
     {
         return view('livewire.notification-show');
@@ -172,17 +167,7 @@ class NotificationShow extends Component
 
     private function loadEvents(): void
     {
-        $user = Auth::user();
-        $tz = $user->timezone ?? 'UTC';
-        $todayStart = Carbon::now($tz)->startOfDay()->utc();
         $now = now();
-
-        $this->upcomingEvents = $this->notification->events()
-            ->where('scheduled_at', '>=', $todayStart)
-            ->where('status', EventStatus::Pending)
-            ->orderBy('scheduled_at')
-            ->limit(20)
-            ->get();
 
         $this->recentEvents = $this->notification->events()
             ->where(fn ($q) => $q
@@ -206,8 +191,11 @@ class NotificationShow extends Component
             ->whereNotNull('completed_at')
             ->get(['scheduled_at', 'completed_at']);
 
-        $this->avgMarkMinutes = $doneEvents->isNotEmpty()
-            ? (int) round($doneEvents->avg(fn ($event) => abs($event->completed_at->diffInMinutes($event->scheduled_at))))
+        // Early marks count as on time; the median keeps a few marks made long after from skewing it.
+        $markDelays = $doneEvents->map(fn ($event) => max(0, (int) $event->scheduled_at->diffInMinutes($event->completed_at)));
+
+        $this->typicalMarkMinutes = $markDelays->count() >= self::MIN_MARKS_FOR_TYPICAL_DELAY
+            ? (int) round($markDelays->median())
             : null;
     }
 }

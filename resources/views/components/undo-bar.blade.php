@@ -1,5 +1,7 @@
 @props([
     'onUndo' => "(state.eventIds ? \$wire.restoreBulk(state.eventIds, state.previousStatus) : \$wire.restoreStatus(state.eventId, state.previousStatus))",
+    // Clears the floating tab bar by default; pages without one sit lower
+    'bottom' => 'bottom-[calc(108px+env(safe-area-inset-bottom))]',
 ])
 
 <div
@@ -25,7 +27,7 @@
         x-transition:leave="transition ease-in duration-150"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 translate-y-2"
-        class="md:hidden fixed z-40 left-5 right-5 bottom-[calc(108px+env(safe-area-inset-bottom))] flex items-center gap-3 rounded-field bg-ink px-4 py-3.5 shadow-undo"
+        class="md:hidden fixed z-40 left-5 right-5 {{ $bottom }} flex items-center gap-3 rounded-field bg-ink px-4 py-3.5 shadow-undo"
     >
         <span class="flex-1 min-w-0 text-sm font-medium text-white truncate" x-text="state && state.label"></span>
         <button

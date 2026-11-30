@@ -6,6 +6,7 @@ use App\Livewire\NotificationList;
 use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -59,6 +60,20 @@ class NotificationListTest extends TestCase
             ->assertSet('activeCount', 1)
             ->assertSet('pausedCount', 1)
             ->assertSet('endedCount', 1);
+    }
+
+    public function test_exact_dates_whose_dates_have_all_passed_are_listed_as_ended(): void
+    {
+        Carbon::setTestNow('2039-11-30 12:00:00');
+        $user = User::factory()->create(['timezone' => 'UTC']);
+        Notification::factory()->for($user)->specificDates(['2039-08-20', '2039-11-20'])->create();
+        Notification::factory()->for($user)->specificDates(['2039-12-20'])->create();
+
+        Livewire::actingAs($user)
+            ->test(NotificationList::class)
+            ->assertSet('activeCount', 1)
+            ->assertSet('endedCount', 1)
+            ->assertSee('Ended 20 Nov');
     }
 
     public function test_reminders_from_other_users_are_not_visible(): void
