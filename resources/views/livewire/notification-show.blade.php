@@ -10,52 +10,8 @@
         'ended' => __('Ended'),
     };
 
-    $upcomingGroups = $upcomingEvents
-        ->groupBy(fn ($event) => $event->scheduled_at->copy()->setTimezone($tz)->format('Y-m-d'))
-        ->take(4)
-        ->map(function ($events, $dateKey) use ($tz) {
-            $date = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $dateKey, $tz)->startOfDay();
-            $dayDiff = now($tz)->startOfDay()->diffInDays($date);
-            $dayLabel = match (true) {
-                $dayDiff == 0 => __('Today'),
-                $dayDiff == 1 => __('Tomorrow'),
-                default => $date->translatedFormat('D j M'),
-            };
-
-            return [
-                'label' => $dayLabel,
-                'times' => $events->map(fn ($e) => $e->scheduled_at->copy()->setTimezone($tz)->format('H:i'))->sort()->implode(', '),
-            ];
-        });
-
     $rangeStart = $notification->starts_at ?? $notification->created_at;
-    $rangeLine = $notification->ends_at
-        ? __('Since :start to :end', [
-            'start' => $rangeStart->translatedFormat('j M Y'),
-            'end' => $notification->ends_at->translatedFormat('j M Y'),
-        ])
-        : __('Since :start · no end date', ['start' => $rangeStart->translatedFormat('j M Y')]);
-
     $completionPercent = $totalCount > 0 ? (int) round($doneCount / $totalCount * 100) : 0;
-
-    if ($ended && $notification->ends_at) {
-        $durationDays = $rangeStart->diffInDays($notification->ends_at) + 1;
-        $endedRangeLine = $notification->frequency_label.' · '.__(':start – :end (:count days)', [
-            'start' => $rangeStart->translatedFormat('j M'),
-            'end' => $notification->ends_at->translatedFormat('j M Y'),
-            'count' => $durationDays,
-        ]);
-    }
-
-    if ($ended) {
-        $repeatEndDate = $this->repeatCourseEndDate();
-        $repeatPreview = $repeatEndDate
-            ? __(':start – :end, same times', [
-                'start' => now()->startOfDay()->translatedFormat('j M'),
-                'end' => $repeatEndDate->translatedFormat('j M'),
-            ])
-            : __('Starts today, same times');
-    }
 @endphp
 <div style="padding-top: max(env(safe-area-inset-top), 20px)" class="pb-8">
 
@@ -68,7 +24,7 @@
 
     <div class="px-5 mt-3">
         @if($ended)
-            <span class="inline-block mb-1.5 px-2 py-0.5 text-[12px] font-semibold text-text-secondary bg-fill rounded-tag">{{ __('Ended :date', ['date' => $notification->ends_at?->translatedFormat('j M') ?? '']) }}</span>
+            <span class="inline-block mb-1.5 px-2 py-0.5 text-[12px] font-semibold text-text-secondary bg-fill rounded-tag">{{ $notification->schedule()->endedLabel($notification, $tz) }}</span>
         @endif
         <h1 class="text-[26px] font-bold tracking-title text-ink">{{ $notification->name }}</h1>
         @if($notification->description)
@@ -77,42 +33,6 @@
     </div>
 
     <div class="px-5 mt-3.5 space-y-3.5">
-        {{-- Ended: completion summary + Repeat Course / Extend Dates --}}
-        @if($ended)
-            <div class="rounded-card bg-white border border-border p-4">
-                <p class="text-[15px] font-semibold text-ink">
-                    @if($totalCount > 0)
-                        {{ __(':count of :total marks done · :percent%', ['count' => $doneCount, 'total' => $totalCount, 'percent' => $completionPercent]) }}
-                    @else
-                        {{ __('No marks were recorded.') }}
-                    @endif
-                </p>
-                @if($totalCount > 0)
-                    <div class="mt-2.5 h-1.5 rounded-full bg-fill overflow-hidden">
-                        <div class="h-full rounded-full bg-success" style="width: {{ $completionPercent }}%"></div>
-                    </div>
-                @endif
-                <p class="mt-2.5 text-[14px] text-text-secondary">{{ $endedRangeLine }}</p>
-            </div>
-
-            <div class="rounded-card bg-white border border-border p-4">
-                <p class="mb-2.5 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Start again') }}</p>
-                <div class="space-y-2">
-                    <button type="button" wire:click="repeatCourse" wire:loading.attr="disabled" wire:target="repeatCourse"
-                            class="w-full p-3.5 rounded-field bg-brand text-left disabled:opacity-50">
-                        <span class="block text-[15px] font-semibold text-white">{{ __('Repeat Course') }}</span>
-                        <span class="block mt-0.5 text-[13px] text-white/75">{{ __('New copy · :preview', ['preview' => $repeatPreview]) }}</span>
-                    </button>
-                    <a href="{{ route('notifications.edit', $notification) }}?expand=more&back={{ urlencode(route('notifications.show', $notification).'?back='.urlencode($backUrl)) }}"
-                       class="block w-full p-3.5 rounded-field bg-white border border-border">
-                        <span class="block text-[15px] font-semibold text-ink">{{ __('Extend Dates') }}</span>
-                        <span class="block mt-0.5 text-[13px] text-text-tertiary">{{ __('Pick a new end date for this one') }}</span>
-                    </a>
-                </div>
-                <p class="mt-2.5 text-[12px] leading-normal text-text-quaternary">{{ __('Nothing is sent for an ended reminder. Its history stays.') }}</p>
-            </div>
-        @endif
-
         {{-- Active row --}}
         @unless($ended)
             <div class="rounded-row bg-white border border-border px-4 py-[15px] flex items-center justify-between gap-3">
@@ -133,37 +53,9 @@
             </div>
         @endunless
 
-        {{-- Schedule card --}}
-        @unless($ended)
-        <div class="rounded-card bg-white border border-border p-4">
-            <p class="text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Schedule') }}</p>
-            <p class="mt-1.5 text-[16px] font-semibold text-ink">{{ $notification->frequency_label }}</p>
-            <p class="mt-1 text-[14px] text-text-secondary">{{ $rangeLine }}</p>
-
-            <div class="mt-3.5 pt-3.5 border-t border-border-light">
-                <p class="text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Next up') }}</p>
-                @if(! $notification->is_active)
-                    <p class="mt-2 text-[14px] text-text-tertiary">{{ __('Paused — turn notifications on to schedule the next ones.') }}</p>
-                @elseif($upcomingGroups->isNotEmpty())
-                    <div class="mt-2 space-y-1.5">
-                        @foreach($upcomingGroups as $group)
-                            <div class="flex items-center justify-between">
-                                <span class="text-[14px] font-semibold text-ink">{{ $group['label'] }}</span>
-                                <span class="text-[14px] tabular-nums text-text-secondary">{{ $group['times'] }}</span>
-                            </div>
-                        @endforeach
-                    </div>
-                @elseif($notification->schedule_type === \App\Enums\ScheduleType::AsNeeded)
-                    <button type="button" wire:click="markNow" wire:loading.attr="disabled" wire:target="markNow"
-                            class="mt-2 w-full h-11 rounded-field bg-brand text-[14px] font-semibold text-white disabled:opacity-50">
-                        {{ __('Mark now') }}
-                    </button>
-                @else
-                    <p class="mt-2 text-[14px] text-text-tertiary">{{ __('Nothing scheduled — this one is marked by hand.') }}</p>
-                @endif
-            </div>
-        </div>
-        @endunless
+        {{-- What depends on the kind of schedule: its card, quick actions and the ended state --}}
+        <livewire:is :component="$notification->schedule()->detailPanel()" :notification="$notification" :back-url="$backUrl" :done-count="$doneCount" :total-count="$totalCount"
+                     :key="'schedule-panel-'.$notification->id.'-'.$notification->schedule_type->value.'-'.(int) $notification->is_active" />
 
         {{-- Stat tiles --}}
         <div class="grid grid-cols-3 gap-2">
@@ -184,8 +76,8 @@
             @if($totalCount > 0)
                 <p class="-mt-2 text-[13px] text-text-tertiary">
                     {{ __(':percent% done since :date', ['percent' => $completionPercent, 'date' => $rangeStart->translatedFormat('j M')]) }}
-                    @if($avgMarkMinutes !== null)
-                        · {{ __('usually marked within :duration', ['duration' => $this->formatMinutes($avgMarkMinutes)]) }}
+                    @if($typicalMarkMinutes !== null)
+                        · {{ __('usually marked within :duration', ['duration' => $this->formatMarkDelay($typicalMarkMinutes)]) }}
                     @endif
                 </p>
             @endif

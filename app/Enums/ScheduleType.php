@@ -2,6 +2,14 @@
 
 namespace App\Enums;
 
+use App\Schedules\AsNeededSchedule;
+use App\Schedules\CyclicalSchedule;
+use App\Schedules\EveryDaySchedule;
+use App\Schedules\EveryNDaysSchedule;
+use App\Schedules\Schedule;
+use App\Schedules\SpecificDatesSchedule;
+use App\Schedules\WeekDaysSchedule;
+
 enum ScheduleType: string
 {
     case EveryDay = 'every_day';
@@ -32,6 +40,21 @@ enum ScheduleType: string
             self::Cyclical => __('Every 2 weeks on Mon & Wed, or on the 1st Friday of each month'),
             self::SpecificDates => __('Pick exact dates, e.g. for irregular schedules'),
             self::AsNeeded => __('No automatic reminders — manually log each time'),
+        };
+    }
+
+    /**
+     * How this kind of schedule behaves; the one place that maps a type to its logic.
+     */
+    public function schedule(): Schedule
+    {
+        return match ($this) {
+            self::EveryDay => new EveryDaySchedule,
+            self::WeekDays => new WeekDaysSchedule,
+            self::EveryNDays => new EveryNDaysSchedule,
+            self::Cyclical => new CyclicalSchedule,
+            self::SpecificDates => new SpecificDatesSchedule,
+            self::AsNeeded => new AsNeededSchedule,
         };
     }
 }

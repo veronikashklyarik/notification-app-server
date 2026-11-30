@@ -174,7 +174,7 @@
                         @if($nextLabel)
                             <p class="mt-1 text-[13px] text-text-tertiary">{{ $nextLabel }}</p>
                         @elseif($bucket === 'ended')
-                            <p class="mt-1 text-[13px] text-text-tertiary">{{ __('Ended :date · :done of :total done', ['date' => $notification->ends_at?->copy()->setTimezone($tz)->translatedFormat('j M'), 'done' => $notification->eventsDone, 'total' => $notification->eventsTotal]) }}</p>
+                            <p class="mt-1 text-[13px] text-text-tertiary">{{ __('Ended :date · :done of :total done', ['date' => $notification->lastScheduledDay()?->translatedFormat('j M'), 'done' => $notification->eventsDone, 'total' => $notification->eventsTotal]) }}</p>
                         @endif
                     </div>
                 </a>

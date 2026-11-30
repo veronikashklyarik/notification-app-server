@@ -4,7 +4,12 @@ namespace App\Livewire\Concerns;
 
 use App\Enums\ScheduleType;
 use App\Enums\WeekDayPreset;
+use App\Models\Notification;
+use App\Schedules\Forms\ScheduleForm;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
@@ -21,6 +26,18 @@ trait HasScheduleFields
             'week_days.min' => __('Pick at least one day.'),
             'specific_dates.required' => __('Add at least one date.'),
             'specific_dates.min' => __('Add at least one date.'),
+            'cyclical_value.required' => __('Enter how often it repeats.'),
+            'cyclical_value.min' => __('Enter how often it repeats.'),
+            'cyclical_month_days.required' => __('Pick at least one day of the month.'),
+            'cyclical_month_days.min' => __('Pick at least one day of the month.'),
+            'cyclical_year_months.required' => __('Pick at least one month.'),
+            'cyclical_year_months.min' => __('Pick at least one month.'),
+            'cyclical_year_day.between' => __('Pick a day from 1 to 31.'),
+            'cyclical_use_for.required' => __('Enter how many days it’s on.'),
+            'cyclical_use_for.min' => __('Enter how many days it’s on.'),
+            'cyclical_pause_for.required' => __('Enter how many days it’s off.'),
+            'cyclical_pause_for.min' => __('Enter how many days it’s off.'),
+            'ends_at.after_or_equal' => __('It can’t end before it starts.'),
         ];
     }
 
@@ -62,6 +79,9 @@ trait HasScheduleFields
 
     public bool $cyclical_year_use_weekday = false;
 
+    /** The "On / off days" mode, kept apart so an emptied "Active for" stays in it. */
+    public bool $cyclical_on_off = false;
+
     public ?int $cyclical_use_for = null;
 
     public ?int $cyclical_pause_for = null;
@@ -82,14 +102,110 @@ trait HasScheduleFields
     #[Computed]
     public function scheduleDescription(): string
     {
-        return match ($this->schedule_type) {
-            ScheduleType::EveryDay->value => $this->everyDayDescription(),
-            ScheduleType::WeekDays->value => $this->weekDaysDescription(),
-            ScheduleType::Cyclical->value => $this->cyclicalDescription(),
-            ScheduleType::SpecificDates->value => $this->specificDatesDescription(),
-            ScheduleType::AsNeeded->value => __('No schedule — it never notifies. Mark it from its page whenever you take one, and History keeps count.'),
-            default => '',
-        };
+        return $this->scheduleForm()->preview($this->draftNotification());
+    }
+
+    /**
+     * The form for the type picked in the sheet; an unknown value falls back
+     * to Every day, which validation then turns down.
+     */
+    public function scheduleForm(): ScheduleForm
+    {
+        return (ScheduleType::tryFrom($this->schedule_type) ?? ScheduleType::EveryDay)->schedule()->form();
+    }
+
+    /**
+     * The reminder as set up in the sheet so far, unsaved, for the preview.
+     */
+    protected function draftNotification(): Notification
+    {
+        return (new Notification)->forceFill([
+            'schedule_type' => $this->schedule_type,
+            'times' => $this->times,
+            'week_days' => $this->week_days,
+            'specific_dates' => $this->specific_dates,
+            'every_n_days' => $this->every_n_days,
+            'cyclical_value' => $this->cyclical_value,
+            'cyclical_unit' => $this->cyclical_unit,
+            'cyclical_week_days' => $this->cyclical_week_days,
+            'cyclical_month_type' => $this->cyclical_month_type,
+            'cyclical_month_days' => $this->cyclical_month_days,
+            'cyclical_month_position' => $this->cyclical_month_position,
+            'cyclical_month_weekday' => $this->cyclical_month_weekday,
+            'cyclical_year_months' => $this->cyclical_year_months,
+            'cyclical_year_day' => $this->cyclical_year_day,
+            'cyclical_year_use_weekday' => $this->cyclical_year_use_weekday,
+            'cyclical_use_for' => $this->cyclical_use_for,
+            'cyclical_pause_for' => $this->cyclical_pause_for,
+            'starts_at' => $this->starts_at ?: null,
+            'ends_at' => $this->ends_at ?: null,
+            'is_active' => $this->is_active,
+            'reminder_interval' => $this->reminderInterval,
+        ]);
+    }
+
+    /**
+     * The sheet's rules: the fields every reminder has, made stricter by the
+     * picked type's own rules.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    protected function scheduleRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'schedule_type' => ['required', Rule::enum(ScheduleType::class)],
+            'week_days' => ['nullable', 'array'],
+            'week_days.*.day' => ['integer', 'between:1,7'],
+            'week_days.*.times' => ['nullable', 'array'],
+            'week_days.*.times.*' => ['date_format:H:i'],
+            'specific_dates' => ['nullable', 'array'],
+            'specific_dates.*.date' => ['date_format:Y-m-d'],
+            'specific_dates.*.times' => ['nullable', 'array'],
+            'specific_dates.*.times.*' => ['date_format:H:i'],
+            'every_n_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'cyclical_value' => ['nullable', 'integer', 'min:1'],
+            'cyclical_unit' => ['nullable', 'string', Rule::in(['days', 'weeks', 'months', 'years'])],
+            'cyclical_week_days' => ['nullable', 'array'],
+            'cyclical_week_days.*' => ['integer', 'between:1,7'],
+            'cyclical_month_type' => ['nullable', 'string', Rule::in(['each', 'on_the'])],
+            'cyclical_month_days' => ['nullable', 'array'],
+            'cyclical_month_days.*' => ['integer', 'between:1,31'],
+            'cyclical_month_position' => ['nullable', 'string', Rule::in(['first', 'second', 'third', 'fourth', 'fifth', 'last'])],
+            'cyclical_month_weekday' => ['nullable', 'integer', 'between:1,7'],
+            'cyclical_year_months' => ['nullable', 'array'],
+            'cyclical_year_months.*' => ['integer', 'between:1,12'],
+            'cyclical_year_day' => ['nullable', 'integer', 'between:1,31'],
+            'cyclical_year_use_weekday' => ['boolean'],
+            'cyclical_use_for' => ['nullable', 'integer', 'min:1'],
+            'cyclical_pause_for' => ['nullable', 'integer', 'min:0'],
+            'times' => ['nullable', 'array'],
+            'times.*' => ['date_format:H:i'],
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'is_active' => ['boolean'],
+            'reminderInterval' => ['nullable', 'integer', Rule::in(array_keys(Notification::REMINDER_INTERVALS))],
+            ...$this->scheduleForm()->rules($this->all()),
+        ];
+    }
+
+    /**
+     * Validated values ready to save: types that keep times per day or per
+     * date don't keep the shared list.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    protected function scheduleAttributes(array $validated): array
+    {
+        if (! $this->scheduleForm()->usesSharedTimes()) {
+            $validated['times'] = null;
+        }
+
+        $validated['reminder_interval'] = $this->reminderInterval;
+
+        return $validated;
     }
 
     /**
@@ -184,6 +300,9 @@ trait HasScheduleFields
      */
     public function selectCyclicalMode(string $mode): void
     {
+        $this->cyclical_on_off = $mode === 'on_off_days';
+        $this->resetErrorBag(['cyclical_use_for', 'cyclical_pause_for']);
+
         if ($mode === 'on_off_days') {
             $this->cyclical_unit = 'days';
             if (! $this->cyclical_use_for) {
@@ -217,40 +336,71 @@ trait HasScheduleFields
     }
 
     /**
-     * Blocks saving if any time group (the shared `times` list, or any one
-     * week-day's / specific-date's own list) contains a duplicate time.
+     * Blocks saving while a list of times holds the same time twice, and
+     * says so at each repeated time.
      */
     protected function assertNoDuplicateTimes(): void
     {
-        $duplicate = $this->firstDuplicateTime($this->times);
+        $messages = $this->repeatedTimeMessages();
 
-        foreach ($this->week_days as $entry) {
-            $duplicate ??= $this->firstDuplicateTime($entry['times'] ?? []);
-        }
-
-        foreach ($this->specific_dates as $entry) {
-            $duplicate ??= $this->firstDuplicateTime($entry['times'] ?? []);
-        }
-
-        if ($duplicate !== null) {
-            throw ValidationException::withMessages([
-                'times' => __(':time is already in the list — pick another time.', ['time' => $duplicate]),
-            ]);
+        if ($messages !== []) {
+            throw ValidationException::withMessages($messages);
         }
     }
 
-    /** @param array<int, string> $times */
-    private function firstDuplicateTime(array $times): ?string
+    /**
+     * Re-marks the repeated times after a time changed: a repeat fixed by
+     * editing either copy clears, a new one shows up.
+     */
+    private function refreshRepeatedTimeErrors(): void
     {
-        $counts = array_count_values($times);
+        $this->resetErrorBag(['times.*', 'week_days_shared_times.*', 'week_days.*.times.*', 'specific_dates.*.times.*']);
 
-        foreach ($times as $time) {
-            if (($counts[$time] ?? 0) > 1) {
-                return $time;
+        foreach ($this->repeatedTimeMessages() as $field => $message) {
+            $this->addError($field, $message);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function repeatedTimeMessages(): array
+    {
+        return array_map(
+            fn (string $time) => __(':time is already in the list — pick another time.', ['time' => $time]),
+            $this->scheduleForm()->repeatedTimes($this->all()),
+        );
+    }
+
+    /**
+     * A changed field drops its own error, so "Pick at least one month" goes
+     * once a month is picked; a new start date drops the end date's error,
+     * and a changed time re-checks its list for repeats. A new type drops
+     * every error but the name's, since the old type's fields are gone.
+     */
+    public function updated(string $property): void
+    {
+        $field = Str::before($property, '.');
+
+        if ($field === 'schedule_type') {
+            $otherFields = array_diff($this->getErrorBag()->keys(), ['name', 'description']);
+
+            if ($otherFields !== []) {
+                $this->resetErrorBag($otherFields);
             }
+
+            return;
         }
 
-        return null;
+        $this->resetErrorBag($field);
+
+        if ($field === 'starts_at') {
+            $this->resetErrorBag('ends_at');
+        }
+
+        if (in_array($field, ['times', 'week_days_shared_times', 'week_days', 'specific_dates'], true)) {
+            $this->refreshRepeatedTimeErrors();
+        }
     }
 
     public function addTime(): void
@@ -260,19 +410,6 @@ trait HasScheduleFields
             $this->times[] = $next;
         }
         $this->resetErrorBag('times.*');
-    }
-
-    public function updatedTimes(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)$/', $key, $m)) {
-            return;
-        }
-        $timeIndex = (int) $m[1];
-        $this->resetErrorBag("times.$timeIndex");
-        $counts = array_count_values($this->times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
     }
 
     public function removeTime(int $index): void
@@ -286,7 +423,7 @@ trait HasScheduleFields
 
     public function toggleWeekDay(int $day): void
     {
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
 
         foreach ($this->week_days as $index => $entry) {
             if ((int) $entry['day'] === $day) {
@@ -322,7 +459,7 @@ trait HasScheduleFields
             ->values()
             ->all();
 
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function toggleWeekDaysPerDay(): void
@@ -338,7 +475,7 @@ trait HasScheduleFields
             }
         }
 
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
         $this->resetErrorBag('week_days_shared_times.*');
     }
 
@@ -352,7 +489,7 @@ trait HasScheduleFields
             }
         }
         $this->resetErrorBag('week_days_shared_times.*');
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function removeWeekDaysSharedTime(int $timeIndex): void
@@ -368,7 +505,7 @@ trait HasScheduleFields
             }
         }
         $this->resetErrorBag('week_days_shared_times.*');
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function updatedWeekDaysSharedTimes(mixed $value, ?string $key = null): void
@@ -377,45 +514,11 @@ trait HasScheduleFields
             return;
         }
         $timeIndex = (int) $m[1];
-        $this->resetErrorBag("week_days_shared_times.$timeIndex");
-        $counts = array_count_values($this->week_days_shared_times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("week_days_shared_times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
-
         foreach ($this->week_days as $index => $entry) {
             $this->week_days[$index]['times'][$timeIndex] = $value;
         }
-    }
 
-    public function updatedWeekDays(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)\.times\.(\d+)$/', $key, $m)) {
-            return;
-        }
-        $dayIndex = (int) $m[1];
-        $timeIndex = (int) $m[2];
-        $this->resetErrorBag("week_days.$dayIndex.times.$timeIndex");
-        $times = $this->week_days[$dayIndex]['times'] ?? [];
-        $counts = array_count_values($times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("week_days.$dayIndex.times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
-    }
-
-    public function updatedSpecificDates(mixed $value, ?string $key = null): void
-    {
-        if (! is_string($value) || $key === null || ! preg_match('/^(\d+)\.times\.(\d+)$/', $key, $m)) {
-            return;
-        }
-        $index = (int) $m[1];
-        $timeIndex = (int) $m[2];
-        $this->resetErrorBag("specific_dates.$index.times.$timeIndex");
-        $times = $this->specific_dates[$index]['times'] ?? [];
-        $counts = array_count_values($times);
-        if (($counts[$value] ?? 0) > 1) {
-            $this->addError("specific_dates.$index.times.$timeIndex", __(':time is already in the list — pick another time.', ['time' => $value]));
-        }
+        $this->refreshRepeatedTimeErrors();
     }
 
     public function addWeekDayTime(int $dayIndex): void
@@ -425,7 +528,7 @@ trait HasScheduleFields
         if ($next !== null) {
             $this->week_days[$dayIndex]['times'][] = $next;
         }
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
     public function removeWeekDayTime(int $dayIndex, int $timeIndex): void
@@ -433,23 +536,34 @@ trait HasScheduleFields
         if (count($this->week_days[$dayIndex]['times'] ?? []) > 1) {
             array_splice($this->week_days[$dayIndex]['times'], $timeIndex, 1);
         }
-        $this->resetErrorBag('week_days.*');
+        $this->resetErrorBag(['week_days', 'week_days.*']);
     }
 
+    /**
+     * Ignores malformed and past dates: a date input fires `change` while the
+     * year is still being typed (e.g. "0002-04-12"), and iOS lets past days be
+     * picked. "Past" is judged in the user's timezone.
+     */
     public function addSpecificDate(string $date): void
     {
+        $today = now(Auth::user()->timezone ?? 'UTC')->format('Y-m-d');
+        $parsed = Carbon::canBeCreatedFromFormat($date, '!Y-m-d') ? Carbon::createFromFormat('!Y-m-d', $date) : null;
+        if ($parsed === null || $parsed->format('Y-m-d') !== $date || $date < $today) {
+            return;
+        }
+
         $existing = array_column($this->specific_dates, 'date');
-        if ($date && ! in_array($date, $existing)) {
+        if (! in_array($date, $existing)) {
             $this->specific_dates[] = ['date' => $date, 'times' => ['09:00']];
             usort($this->specific_dates, fn ($a, $b) => strcmp($a['date'], $b['date']));
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function removeSpecificDate(int $index): void
     {
         array_splice($this->specific_dates, $index, 1);
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function addTimeToDate(int $index): void
@@ -459,7 +573,7 @@ trait HasScheduleFields
         if ($next !== null) {
             $this->specific_dates[$index]['times'][] = $next;
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     public function removeTimeFromDate(int $index, int $timeIndex): void
@@ -467,7 +581,7 @@ trait HasScheduleFields
         if (count($this->specific_dates[$index]['times'] ?? []) > 1) {
             array_splice($this->specific_dates[$index]['times'], $timeIndex, 1);
         }
-        $this->resetErrorBag('specific_dates.*');
+        $this->resetErrorBag(['specific_dates', 'specific_dates.*']);
     }
 
     // -------------------------------------------------------------------------

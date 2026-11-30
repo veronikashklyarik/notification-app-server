@@ -1,6 +1,6 @@
 @php
     $cyclicalDayLabels = [1 => __('Mo'), 2 => __('Tu'), 3 => __('We'), 4 => __('Th'), 5 => __('Fr'), 6 => __('Sa'), 7 => __('Su')];
-    $onOffMode = $cyclical_unit === 'days' && $cyclical_use_for;
+    $onOffMode = $cyclical_unit === 'days' && $cyclical_on_off;
 @endphp
 
 {{-- Repeat-every-N vs on/off-days cycle --}}
@@ -20,8 +20,8 @@
     <div class="space-y-2">
         <div class="flex items-center gap-2">
             <span class="shrink-0 text-[13px] text-text-secondary">{{ __('Every') }}</span>
-            <input type="number" wire:model.live="cyclical_value" min="1"
-                   class="w-[56px] h-11 rounded-control border border-border bg-white text-center text-[15px] font-semibold text-ink">
+            <input type="number" wire:model.live="cyclical_value" min="1" @error('cyclical_value') aria-invalid="true" data-error-anchor @enderror
+                   class="w-[56px] h-11 rounded-control border {{ $errors->has('cyclical_value') ? 'border-danger' : 'border-border' }} bg-white text-center text-[15px] font-semibold text-ink">
             <div class="flex-1 flex gap-1.5">
                 @foreach(['days' => __('Days'), 'weeks' => __('Weeks'), 'months' => __('Months'), 'years' => __('Years')] as $unit => $unitLabel)
                     @php $unitSelected = $cyclical_unit === $unit; @endphp
@@ -32,6 +32,9 @@
                 @endforeach
             </div>
         </div>
+        @error('cyclical_value')
+        <p class="px-1 text-[13px] text-danger">{{ $message }}</p>
+    @enderror
     </div>
 @else
     {{-- Days: active/off cycle fields + preview --}}
@@ -40,18 +43,24 @@
             <div>
                 <label class="block mb-1.5 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Active for') }}</label>
                 <div class="flex items-center gap-1.5">
-                    <input type="number" wire:model.live="cyclical_use_for" min="1" placeholder="14"
-                           class="w-full h-11 rounded-control border border-border bg-white text-center text-[14px] text-ink">
+                    <input type="number" wire:model.live="cyclical_use_for" @error('cyclical_use_for') aria-invalid="true" data-error-anchor @enderror min="1" placeholder="14"
+                           class="w-full h-11 rounded-control border {{ $errors->has('cyclical_use_for') ? 'border-danger' : 'border-border' }} bg-white text-center text-[14px] text-ink">
                     <span class="shrink-0 text-[13px] text-text-tertiary">{{ __('days') }}</span>
                 </div>
+                @error('cyclical_use_for')
+                    <p class="mt-1 text-[12px] text-danger">{{ $message }}</p>
+                @enderror
             </div>
             <div>
                 <label class="block mb-1.5 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Then off for') }}</label>
                 <div class="flex items-center gap-1.5">
-                    <input type="number" wire:model.live="cyclical_pause_for" min="0" placeholder="7"
-                           class="w-full h-11 rounded-control border border-border bg-white text-center text-[14px] text-ink">
+                    <input type="number" wire:model.live="cyclical_pause_for" @error('cyclical_pause_for') aria-invalid="true" data-error-anchor @enderror min="0" placeholder="7"
+                           class="w-full h-11 rounded-control border {{ $errors->has('cyclical_pause_for') ? 'border-danger' : 'border-border' }} bg-white text-center text-[14px] text-ink">
                     <span class="shrink-0 text-[13px] text-text-tertiary">{{ __('days') }}</span>
                 </div>
+                @error('cyclical_pause_for')
+                    <p class="mt-1 text-[12px] text-danger">{{ $message }}</p>
+                @enderror
             </div>
         </div>
 
@@ -121,7 +130,7 @@
         </div>
 
         @if($cyclical_month_type === 'each')
-            <div class="grid grid-cols-7 gap-1.5">
+            <div class="grid grid-cols-7 gap-1.5" @error('cyclical_month_days') data-error-anchor @enderror>
                 @for($day = 1; $day <= 31; $day++)
                     <label class="relative">
                         <input type="checkbox" wire:model.live="cyclical_month_days" value="{{ $day }}" class="peer sr-only">
@@ -131,6 +140,9 @@
                     </label>
                 @endfor
             </div>
+            @error('cyclical_month_days')
+                <p class="px-1 text-[13px] text-danger">{{ $message }}</p>
+            @enderror
             <p class="text-[12px] text-text-quaternary">{{ __('Days 29–31: in shorter months it fires on the last day.') }}</p>
         @endif
 
@@ -154,7 +166,7 @@
 {{-- Years: month grid + day-of-month or position/weekday --}}
 @if($cyclical_unit === 'years')
     <div class="space-y-3">
-        <div class="grid grid-cols-4 gap-1.5">
+        <div class="grid grid-cols-4 gap-1.5" @error('cyclical_year_months') data-error-anchor @enderror>
             @foreach([1 => __('Jan'), 2 => __('Feb'), 3 => __('Mar'), 4 => __('Apr'), 5 => __('May'), 6 => __('Jun'), 7 => __('Jul'), 8 => __('Aug'), 9 => __('Sep'), 10 => __('Oct'), 11 => __('Nov'), 12 => __('Dec')] as $num => $abbr)
                 <label class="relative">
                     <input type="checkbox" wire:model.live="cyclical_year_months" value="{{ $num }}" class="peer sr-only">
@@ -164,14 +176,20 @@
                 </label>
             @endforeach
         </div>
+        @error('cyclical_year_months')
+            <p class="-mt-1.5 px-1 text-[13px] text-danger">{{ $message }}</p>
+        @enderror
 
         @if(!$cyclical_year_use_weekday)
             <div class="flex items-center gap-2">
                 <span class="shrink-0 text-[13px] text-text-secondary">{{ __('On the') }}</span>
-                <input type="number" wire:model.live="cyclical_year_day" min="1" max="31" placeholder="—"
-                       class="w-20 h-11 rounded-control border border-border bg-white text-center text-[14px] text-ink">
+                <input type="number" wire:model.live="cyclical_year_day" min="1" max="31" placeholder="—" @error('cyclical_year_day') aria-invalid="true" data-error-anchor @enderror
+                       class="w-20 h-11 rounded-control border {{ $errors->has('cyclical_year_day') ? 'border-danger' : 'border-border' }} bg-white text-center text-[14px] text-ink">
                 <span class="shrink-0 text-[13px] text-text-tertiary">{{ __('day of the month') }}</span>
             </div>
+            @error('cyclical_year_day')
+                <p class="px-1 text-[13px] text-danger">{{ $message }}</p>
+            @enderror
             <p class="text-[12px] text-text-quaternary">{{ __('For shorter months, the last available day is used.') }}</p>
         @endif
 

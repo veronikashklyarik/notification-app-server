@@ -1,9 +1,7 @@
 @php
-    $scheduleTypeEnum = \App\Enums\ScheduleType::class;
+    $scheduleForm = $this->scheduleForm();
     $moreOptionsSummaryWarning = false;
-    if ($schedule_type === $scheduleTypeEnum::AsNeeded->value) {
-        $moreOptionsSummary = __('Marked by hand · nothing is ever sent');
-    } elseif (! $is_active) {
+    if (! $is_active) {
         $moreOptionsSummary = __('notifications off');
         $moreOptionsSummaryWarning = true;
     } else {
@@ -11,21 +9,30 @@
             ? \Illuminate\Support\Str::lower(__(\App\Models\Notification::REMINDER_INTERVALS[$reminderInterval] ?? ''))
             : __('no repeat');
 
-        if ($schedule_type === $scheduleTypeEnum::SpecificDates->value) {
-            $moreOptionsSummary = $repeatSummary;
-        } else {
+        if ($scheduleForm->hasDateRange()) {
             $startLabel = __('Starts :date', ['date' => ($starts_at ? \Illuminate\Support\Carbon::parse($starts_at) : now())->translatedFormat('j M')]);
             $endLabel = $ends_at ? __('ends :date', ['date' => \Illuminate\Support\Carbon::parse($ends_at)->translatedFormat('j M')]) : __('no end date');
             $moreOptionsSummary = $startLabel.' · '.$endLabel.' · '.$repeatSummary;
+        } else {
+            $moreOptionsSummary = $repeatSummary;
         }
     }
 @endphp
 
 <form id="reminder-form" wire:submit="save" class="space-y-3.5"
       x-data="{ moreOpen: {{ ($expandMore ?? false) ? 'true' : 'false' }} }"
-      x-init="$wire.on('scroll-to-error', () => $nextTick(() => $el.querySelector('[data-error-anchor]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })))">
+      x-init="$wire.on('scroll-to-error', () => $nextTick(() => {
+          {{-- An error inside the folded "More options" opens it first, so the field can be seen --}}
+          let scrollToError = () => $el.querySelector('[data-error-anchor]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (! moreOpen && $el.querySelector('[data-more-options] [data-error-anchor]')) {
+              moreOpen = true;
+              setTimeout(scrollToError, 250);
+          } else {
+              scrollToError();
+          }
+      }))">
     <div>
-        <input type="text" wire:model="name" data-name-input required
+        <input type="text" wire:model.live.debounce.400ms="name" data-name-input required
                @if($errors->has('name')) aria-invalid="true" data-error-anchor @endif
                class="w-full h-12 px-4 rounded-field border bg-white text-[17px] font-semibold text-ink placeholder:text-text-quaternary placeholder:font-normal {{ $errors->has('name') ? 'border-danger' : 'border-border' }}"
                placeholder="{{ __('Title') }}">
@@ -46,13 +53,10 @@
     <div>
         <p class="mb-1.5 px-1 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('How often') }}</p>
         <div class="space-y-1.5">
-            @foreach([
-                \App\Enums\ScheduleType::EveryDay->value => [__('Every day'), __('One or more times, every single day')],
-                \App\Enums\ScheduleType::WeekDays->value => [__('On certain weekdays'), __('Each day can carry its own times')],
-                \App\Enums\ScheduleType::Cyclical->value => [__('Custom cycle'), __('Every N days, weeks, months or years — plus on/off cycles')],
-                \App\Enums\ScheduleType::SpecificDates->value => [__('Exact dates'), __('A fixed list of dates, each with its own times')],
-                \App\Enums\ScheduleType::AsNeeded->value => [__('No schedule'), __('Kept in the list, never notifies')],
-            ] as $type => [$optionLabel, $hint])
+            @foreach(\App\Enums\ScheduleType::cases() as $option)
+                @php $optionForm = $option->schedule()->form(); @endphp
+                @continue($optionForm->label() === null)
+                @php [$type, $optionLabel, $hint] = [$option->value, $optionForm->label(), $optionForm->hint()]; @endphp
                 @php $selected = $schedule_type === $type; @endphp
                 <button type="button" wire:click="$set('schedule_type', '{{ $type }}')"
                         class="w-full flex items-center gap-3 p-3 rounded-field text-left {{ $selected ? 'bg-indigo-tint border-[1.5px] border-brand' : 'bg-white border border-border' }}">
@@ -72,38 +76,24 @@
         </div>
     </div>
 
-    {{-- Type-specific controls, one titled card per schedule type --}}
-    @if($schedule_type !== \App\Enums\ScheduleType::AsNeeded->value)
-        <div class="rounded-card border bg-white p-4 space-y-3.5 {{ $errors->has('week_days') || $errors->has('specific_dates') ? 'border-danger-tint-border' : 'border-border' }}"
-             @if($errors->has('week_days') || $errors->has('specific_dates')) data-error-anchor @endif>
-            <p class="text-[15px] font-semibold text-ink">
-                {{ match($schedule_type) {
-                    \App\Enums\ScheduleType::EveryDay->value => __('At what times'),
-                    \App\Enums\ScheduleType::WeekDays->value => __('Which days, and when'),
-                    \App\Enums\ScheduleType::Cyclical->value => __('How the cycle works'),
-                    \App\Enums\ScheduleType::SpecificDates->value => __('Which dates'),
-                } }}
-            </p>
+    {{-- Type-specific controls: the picked type's form says what the card holds --}}
+    @if($scheduleForm->title() !== null)
+        @php $typeFieldsInvalid = $errors->hasAny(array_keys($scheduleForm->rules($this->all()))); @endphp
+        <div class="rounded-card border bg-white p-4 space-y-3.5 {{ $typeFieldsInvalid ? 'border-danger-tint-border' : 'border-border' }}"
+             @if($typeFieldsInvalid) data-error-anchor @endif>
+            <p class="text-[15px] font-semibold text-ink">{{ $scheduleForm->title() }}</p>
 
-            @if($schedule_type === \App\Enums\ScheduleType::WeekDays->value)
-                @include('livewire.partials.schedule-type-weekdays')
+            @if($scheduleForm->partial() !== null)
+                @include($scheduleForm->partial())
             @endif
 
-            @if($schedule_type === \App\Enums\ScheduleType::Cyclical->value)
-                @include('livewire.partials.schedule-type-cyclical')
-            @endif
-
-            @if($schedule_type === \App\Enums\ScheduleType::SpecificDates->value)
-                @include('livewire.partials.schedule-type-dates')
-            @endif
-
-            {{-- Times (every_day and cyclical only — week_days/specific_dates carry their own per-entry times) --}}
-            @if(in_array($schedule_type, [\App\Enums\ScheduleType::EveryDay->value, \App\Enums\ScheduleType::Cyclical->value]))
+            {{-- Shared times — types with per-day or per-date times don't use them --}}
+            @if($scheduleForm->usesSharedTimes())
                 <div>
                     <div class="flex flex-wrap gap-2">
                         @foreach($times as $index => $time)
                             <div class="flex flex-col" wire:key="time-chip-{{ $index }}">
-                                <div class="flex items-center gap-1 pl-3 pr-1.5 h-10 rounded-chip bg-canvas-sunken border {{ $errors->has("times.$index") ? 'border-danger' : 'border-border' }}">
+                                <div class="flex items-center gap-1 pl-3 pr-1.5 h-10 rounded-chip bg-canvas-sunken border {{ $errors->has("times.$index") ? 'border-danger' : 'border-border' }}" @if($errors->has("times.$index")) data-error-anchor @endif>
                                     <input type="time" wire:model.live="times.{{ $index }}" class="w-[72px] text-[14px] font-medium text-ink bg-transparent outline-none">
                                     @if(count($times) > 1)
                                         <button type="button" wire:click="removeTime({{ $index }})" class="w-6 h-6 rounded-full flex items-center justify-center text-text-tertiary" aria-label="{{ __('Remove time') }}">
@@ -130,7 +120,7 @@
     @endif
 
     {{-- More options — not shown for No schedule, which has nothing to time --}}
-    @unless($schedule_type === \App\Enums\ScheduleType::AsNeeded->value)
+    @unless($scheduleForm->title() === null)
         <div class="rounded-field border border-border bg-white overflow-hidden">
             <button type="button" @click="moreOpen = !moreOpen" class="w-full flex items-center justify-between gap-3 px-4 min-h-[56px]">
                 <span class="shrink-0 text-[15px] font-semibold text-ink">{{ __('More options') }}</span>
@@ -139,17 +129,26 @@
                     <path d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                 </svg>
             </button>
-            <div x-show="moreOpen" x-cloak x-transition class="px-4 pb-4 space-y-3.5 border-t border-border pt-3.5">
-                @if($schedule_type !== \App\Enums\ScheduleType::SpecificDates->value)
+            <div x-show="moreOpen" x-cloak x-transition data-more-options class="px-4 pb-4 space-y-3.5 border-t border-border pt-3.5">
+                @if($scheduleForm->hasDateRange())
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block mb-1.5 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Starts') }}</label>
-                            <input type="date" wire:model.live="starts_at" lang="{{ app()->getLocale() }}" class="w-full h-11 px-3 rounded-control border border-border bg-canvas text-[14px] text-ink">
+                            <input type="date" wire:model.live="starts_at" lang="{{ app()->getLocale() }}" @error('starts_at') aria-invalid="true" data-error-anchor @enderror
+                                   class="w-full h-11 px-3 rounded-control border {{ $errors->has('starts_at') ? 'border-danger' : 'border-border' }} bg-canvas text-[14px] text-ink">
+                            @error('starts_at')
+                                <p class="mt-1 text-[12px] text-danger">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div>
                             <label class="block mb-1.5 text-[12px] font-semibold uppercase tracking-label text-text-tertiary">{{ __('Ends') }}</label>
-                            <input type="date" wire:model.live="ends_at" lang="{{ app()->getLocale() }}" class="w-full h-11 px-3 rounded-control border border-border bg-canvas text-[14px] text-ink">
-                            <p class="mt-1 text-[12px] text-text-quaternary">{{ __('Blank = forever') }}</p>
+                            <input type="date" wire:model.live="ends_at" lang="{{ app()->getLocale() }}" @error('ends_at') aria-invalid="true" data-error-anchor @enderror
+                                   class="w-full h-11 px-3 rounded-control border {{ $errors->has('ends_at') ? 'border-danger' : 'border-border' }} bg-canvas text-[14px] text-ink">
+                            @error('ends_at')
+                                <p class="mt-1 text-[12px] text-danger">{{ $message }}</p>
+                            @else
+                                <p class="mt-1 text-[12px] text-text-quaternary">{{ __('Blank = forever') }}</p>
+                            @enderror
                         </div>
                     </div>
                 @endif
