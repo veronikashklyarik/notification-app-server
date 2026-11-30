@@ -2,7 +2,6 @@
 
 namespace App\Livewire;
 
-use App\Notifications\WebEmailVerificationNotification;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -218,7 +217,7 @@ class Profile extends Component
             'email_verified_at' => null,
         ])->save();
 
-        $user->notify(new WebEmailVerificationNotification);
+        $user->sendEmailVerificationNotification();
 
         $this->editingEmail = false;
         $this->newEmail = '';
@@ -233,7 +232,7 @@ class Profile extends Component
         $user = Auth::user();
 
         if ($user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail()) {
-            $user->notify(new WebEmailVerificationNotification);
+            $user->sendEmailVerificationNotification();
             $this->verificationSentAt = now()->timestamp;
         }
     }
@@ -281,9 +280,7 @@ class Profile extends Component
 
         Auth::logout();
         $user->delete();
-        $user->tokens()->delete();
         $user->pushSubscriptions()->delete();
-        $user->deviceTokens()->delete();
         $user->reminders()->delete();
 
         session()->flash('success', __('Account deleted.'));

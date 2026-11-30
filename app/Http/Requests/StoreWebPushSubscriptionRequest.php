@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Requests\Api\V1;
+namespace App\Http\Requests;
 
 use App\Rules\ValidPushEndpoint;
 use Illuminate\Foundation\Http\FormRequest;

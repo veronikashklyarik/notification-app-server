@@ -1,10 +1,9 @@
 <?php
 
-namespace App\Http\Controllers\Api\V1;
+namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\DeleteWebPushSubscriptionRequest;
-use App\Http\Requests\Api\V1\StoreWebPushSubscriptionRequest;
+use App\Http\Requests\DeleteWebPushSubscriptionRequest;
+use App\Http\Requests\StoreWebPushSubscriptionRequest;
 use App\Models\PushSubscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,17 +62,5 @@ class PushSubscriptionController extends Controller
             ->exists();
 
         return response()->json(['subscribed' => $subscribed]);
-    }
-
-    /**
-     * Return the VAPID public key for the PWA to use when subscribing.
-     */
-    public function vapidPublicKey(): JsonResponse
-    {
-        if (! config('services.vapid.public_key')) {
-            return response()->json(['message' => 'VAPID public key is not configured.'], 503);
-        }
-
-        return response()->json(['public_key' => config('services.vapid.public_key')]);
     }
 }

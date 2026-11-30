@@ -23,7 +23,6 @@ class UserPruningTest extends TestCase
         $reminder = Notification::factory()->create(['user_id' => $user->id]);
         $event = NotificationEvent::factory()->create(['user_id' => $user->id, 'notification_id' => $reminder->id]);
         $subscription = PushSubscription::factory()->create(['user_id' => $user->id]);
-        $user->createToken('phone');
         $user->delete();
         $this->travel(31)->days();
 
@@ -33,7 +32,6 @@ class UserPruningTest extends TestCase
         $this->assertDatabaseMissing('notifications', ['id' => $reminder->id]);
         $this->assertDatabaseMissing('notification_events', ['id' => $event->id]);
         $this->assertDatabaseMissing('push_subscriptions', ['id' => $subscription->id]);
-        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $user->id]);
         Storage::disk('public')->assertMissing('avatars/old.webp');
     }
 

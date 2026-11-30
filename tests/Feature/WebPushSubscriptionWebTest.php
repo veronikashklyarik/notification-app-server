@@ -155,4 +155,82 @@ class WebPushSubscriptionWebTest extends TestCase
         $this->getJson(route('push-subscriptions.status', ['endpoint' => 'https://fcm.googleapis.com/fcm/send/test']))
             ->assertUnauthorized();
     }
+
+    public function test_settings_page_hands_the_vapid_public_key_to_the_browser(): void
+    {
+        config(['services.vapid.public_key' => 'test-vapid-public-key']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('settings'))
+            ->assertOk()
+            ->assertSee('test-vapid-public-key');
+    }
+
+    public function test_same_endpoint_from_another_user_gets_its_own_subscription(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        PushSubscription::factory()->create([
+            'user_id' => $owner->id,
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/shared-endpoint',
+        ]);
+
+        $this->actingAs($otherUser)->postJson(route('push-subscriptions.subscribe'), [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/shared-endpoint',
+            'keys' => ['p256dh' => 'new-key', 'auth' => 'new-auth'],
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('push_subscriptions', 2);
+        $this->assertDatabaseHas('push_subscriptions', ['endpoint' => 'https://fcm.googleapis.com/fcm/send/shared-endpoint', 'user_id' => $owner->id]);
+        $this->assertDatabaseHas('push_subscriptions', ['endpoint' => 'https://fcm.googleapis.com/fcm/send/shared-endpoint', 'user_id' => $otherUser->id]);
+    }
+
+    public function test_subscribing_again_updates_the_keys(): void
+    {
+        $user = User::factory()->create();
+        PushSubscription::factory()->create([
+            'user_id' => $user->id,
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/my-endpoint',
+            'p256dh' => 'old-p256dh',
+            'auth' => 'old-auth',
+        ]);
+
+        $this->actingAs($user)->postJson(route('push-subscriptions.subscribe'), [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/my-endpoint',
+            'keys' => ['p256dh' => 'new-p256dh', 'auth' => 'new-auth'],
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('push_subscriptions', 1);
+        $this->assertDatabaseHas('push_subscriptions', ['user_id' => $user->id, 'p256dh' => 'new-p256dh', 'auth' => 'new-auth']);
+    }
+
+    public function test_subscribe_rejects_an_endpoint_that_is_not_a_url(): void
+    {
+        $this->actingAs(User::factory()->create())->postJson(route('push-subscriptions.subscribe'), [
+            'endpoint' => 'not-a-url',
+            'keys' => ['p256dh' => 'key', 'auth' => 'auth'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('endpoint');
+    }
+
+    public function test_subscribe_rejects_missing_keys(): void
+    {
+        $this->actingAs(User::factory()->create())->postJson(route('push-subscriptions.subscribe'), [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/test-endpoint',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['keys.p256dh', 'keys.auth']);
+    }
+
+    public function test_unsubscribe_leaves_another_users_subscription_alone(): void
+    {
+        $owner = User::factory()->create();
+        PushSubscription::factory()->create([
+            'user_id' => $owner->id,
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/owner-endpoint',
+        ]);
+
+        $this->actingAs(User::factory()->create())->deleteJson(route('push-subscriptions.unsubscribe'), [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/owner-endpoint',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('push_subscriptions', 1);
+    }
 }
