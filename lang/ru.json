@@ -775,5 +775,11 @@
     "+6 months": "+6 месяцев",
     "<1 min": "<1 мин",
     ":days d :hours h": ":days д :hours ч",
-    ":count d": ":count д"
+    ":count d": ":count д",
+    "Enter how often it repeats.": "Укажите, как часто повторять.",
+    "Pick at least one day of the month.": "Выберите хотя бы один день месяца.",
+    "Pick at least one month.": "Выберите хотя бы один месяц.",
+    "Pick a day from 1 to 31.": "Выберите день от 1 до 31.",
+    "Enter how many days it’s on.": "Укажите, сколько дней оно активно.",
+    "Enter how many days it’s off.": "Укажите, сколько дней перерыв."
 }

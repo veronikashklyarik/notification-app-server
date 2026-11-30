@@ -25,6 +25,17 @@ trait HasScheduleFields
             'week_days.min' => __('Pick at least one day.'),
             'specific_dates.required' => __('Add at least one date.'),
             'specific_dates.min' => __('Add at least one date.'),
+            'cyclical_value.required' => __('Enter how often it repeats.'),
+            'cyclical_value.min' => __('Enter how often it repeats.'),
+            'cyclical_month_days.required' => __('Pick at least one day of the month.'),
+            'cyclical_month_days.min' => __('Pick at least one day of the month.'),
+            'cyclical_year_months.required' => __('Pick at least one month.'),
+            'cyclical_year_months.min' => __('Pick at least one month.'),
+            'cyclical_year_day.between' => __('Pick a day from 1 to 31.'),
+            'cyclical_use_for.required' => __('Enter how many days it’s on.'),
+            'cyclical_use_for.min' => __('Enter how many days it’s on.'),
+            'cyclical_pause_for.required' => __('Enter how many days it’s off.'),
+            'cyclical_pause_for.min' => __('Enter how many days it’s off.'),
         ];
     }
 

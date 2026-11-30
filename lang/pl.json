@@ -775,5 +775,11 @@
     "+6 months": "+6 miesięcy",
     "<1 min": "<1 min",
     ":days d :hours h": ":days d :hours godz",
-    ":count d": ":count d"
+    ":count d": ":count d",
+    "Enter how often it repeats.": "Podaj, jak często ma się powtarzać.",
+    "Pick at least one day of the month.": "Wybierz co najmniej jeden dzień miesiąca.",
+    "Pick at least one month.": "Wybierz co najmniej jeden miesiąc.",
+    "Pick a day from 1 to 31.": "Wybierz dzień od 1 do 31.",
+    "Enter how many days it’s on.": "Podaj, przez ile dni jest aktywne.",
+    "Enter how many days it’s off.": "Podaj, ile dni trwa przerwa."
 }

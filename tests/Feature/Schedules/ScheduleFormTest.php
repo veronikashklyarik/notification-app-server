@@ -122,4 +122,56 @@ class ScheduleFormTest extends TestCase
             ->test(NotificationEdit::class, ['notification' => $notification])
             ->assertSet('scheduleDescription', 'Every 3 days at 09:00.');
     }
+
+    public function test_a_monthly_cycle_without_days_says_so_at_the_day_grid(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Pay rent')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'months')
+            ->set('cyclical_month_type', 'each')
+            ->set('cyclical_month_days', [])
+            ->call('save')
+            ->assertHasErrors(['cyclical_month_days' => 'required'])
+            ->assertSee(__('Pick at least one day of the month.'))
+            ->assertSeeHtml('border-danger-tint-border');
+    }
+
+    public function test_a_yearly_cycle_without_months_says_so(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Car insurance')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'years')
+            ->set('cyclical_year_months', [])
+            ->call('save')
+            ->assertHasErrors(['cyclical_year_months' => 'required'])
+            ->assertSee(__('Pick at least one month.'));
+    }
+
+    public function test_an_on_off_cycle_without_off_days_says_so_under_the_field(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('name', 'Pill course')
+            ->set('schedule_type', ScheduleType::Cyclical->value)
+            ->set('cyclical_unit', 'days')
+            ->set('cyclical_use_for', 21)
+            ->set('cyclical_pause_for', null)
+            ->call('save')
+            ->assertHasErrors(['cyclical_pause_for' => 'required'])
+            ->assertSee(__('Enter how many days it’s off.'));
+    }
+
+    public function test_a_missing_name_leaves_the_type_card_unhighlighted(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', ScheduleType::EveryDay->value)
+            ->call('save')
+            ->assertHasErrors(['name'])
+            ->assertDontSeeHtml('border-danger-tint-border');
+    }
 }

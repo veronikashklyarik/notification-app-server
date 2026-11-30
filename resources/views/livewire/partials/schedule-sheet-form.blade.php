@@ -69,8 +69,9 @@
 
     {{-- Type-specific controls: the picked type's form says what the card holds --}}
     @if($scheduleForm->title() !== null)
-        <div class="rounded-card border bg-white p-4 space-y-3.5 {{ $errors->has('week_days') || $errors->has('specific_dates') ? 'border-danger-tint-border' : 'border-border' }}"
-             @if($errors->has('week_days') || $errors->has('specific_dates')) data-error-anchor @endif>
+        @php $typeFieldsInvalid = $errors->hasAny(array_keys($scheduleForm->rules($this->all()))); @endphp
+        <div class="rounded-card border bg-white p-4 space-y-3.5 {{ $typeFieldsInvalid ? 'border-danger-tint-border' : 'border-border' }}"
+             @if($typeFieldsInvalid) data-error-anchor @endif>
             <p class="text-[15px] font-semibold text-ink">{{ $scheduleForm->title() }}</p>
 
             @if($scheduleForm->partial() !== null)
