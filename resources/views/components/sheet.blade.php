@@ -1,4 +1,17 @@
-@props(['title', 'backUrl' => null, 'formId' => 'reminder-form', 'onClose' => null])
+@props([
+    'title',
+    'backUrl' => null,
+    'formId' => 'reminder-form',
+    'onClose' => null,
+    // A Livewire method the save button calls instead of submitting the form
+    'saveAction' => null,
+    'saveDisabled' => false,
+    'saveLabel' => null,
+    // false closes straight away even with unsaved input
+    'confirmDiscard' => true,
+    // true sizes the phone sheet to its content instead of filling the screen
+    'fit' => false,
+])
 @php
     $closeAction = $onClose ?? ('window.location = '.\Illuminate\Support\Js::from($backUrl));
 @endphp
@@ -13,12 +26,16 @@
         dirty: false,
         confirmingDiscard: false,
         discardMessage: '',
+        // The page under the sheet stays put while it's open
+        destroy() {
+            window.scrollLock.release();
+        },
         close() {
             this.y = 760;
             setTimeout(() => { {{ $closeAction }} }, 360);
         },
         attemptClose() {
-            if (this.dirty) {
+            if (this.dirty && @js($confirmDiscard)) {
                 this.y = 0;
                 // Computed once, right as the dialog opens, and stored in
                 // reactive state — x-text only re-runs when a *reactive*
@@ -51,7 +68,7 @@
             if (this.y > 130) { this.attemptClose(); } else { this.y = 0; }
         },
     }"
-    x-init="requestAnimationFrame(() => requestAnimationFrame(() => { y = 0 }))"
+    x-init="window.scrollLock.acquire(); requestAnimationFrame(() => requestAnimationFrame(() => { y = 0 }))"
     {{-- Runs first (window, capture phase) and swallows the key once handled, so the discard dialog
          it may have just opened doesn't receive the same Escape and close straight away --}}
     @keydown.escape.window.capture="if (! confirmingDiscard) { $event.stopImmediatePropagation(); attemptClose(); }"
@@ -69,7 +86,8 @@
 
     {{-- Sheet --}}
     <div
-        class="absolute left-0 right-0 bottom-0 top-[max(28px,env(safe-area-inset-top))] bg-canvas rounded-t-sheet overflow-hidden flex flex-col shadow-sheet
+        role="dialog" aria-modal="true" aria-label="{{ $title }}"
+        class="absolute left-0 right-0 bottom-0 {{ $fit ? 'max-h-[calc(100%-max(28px,env(safe-area-inset-top)))]' : 'top-[max(28px,env(safe-area-inset-top))]' }} bg-canvas rounded-t-sheet overflow-hidden flex flex-col shadow-sheet
                md:inset-0 md:top-0 md:m-auto md:w-full md:max-w-[520px] md:h-fit md:max-h-[85vh] md:rounded-sheet"
         :style="isDesktop
             ? `transform: scale(${y > 0 ? 0.96 : 1}); opacity: ${y > 0 ? 0 : 1}; transition: transform .22s ease, opacity .22s ease`
@@ -92,8 +110,9 @@
                 </svg>
             </button>
             <span class="text-[16px] font-semibold text-ink">{{ $title }}</span>
-            <button type="submit" form="{{ $formId }}" wire:loading.attr="disabled" wire:target="save"
-                    class="w-[34px] h-[34px] rounded-full bg-brand flex items-center justify-center disabled:opacity-50" aria-label="{{ __('Save') }}">
+            <button @if($saveAction) type="button" wire:click="{{ $saveAction }}" @else type="submit" form="{{ $formId }}" @endif
+                    wire:loading.attr="disabled" wire:target="{{ $saveAction ?? 'save' }}" @disabled($saveDisabled)
+                    class="w-[34px] h-[34px] rounded-full bg-brand flex items-center justify-center disabled:opacity-50" aria-label="{{ $saveLabel ?? __('Save') }}">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="white" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M4.5 12.75l6 6 9-13.5" />
                 </svg>
@@ -102,19 +121,21 @@
 
         {{-- Body --}}
         {{-- md:flex-initial — inside the desktop modal's h-fit box, flex-1 would size the body to zero --}}
-        <div class="flex-1 md:flex-initial min-h-0 overflow-y-auto px-5 py-4">
+        <div class="{{ $fit ? 'flex-initial' : 'flex-1 md:flex-initial' }} min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
             {{ $slot }}
         </div>
     </div>
 
-    <x-confirm-dialog
-        show="confirmingDiscard"
-        :title="__('Discard this reminder?')"
-        :confirm-label="__('Discard')"
-        :cancel-label="__('Keep editing')"
-        on-confirm="close()"
-        on-cancel="confirmingDiscard = false"
-    >
-        <span x-text="discardMessage"></span>
-    </x-confirm-dialog>
+    @if($confirmDiscard)
+        <x-confirm-dialog
+            show="confirmingDiscard"
+            :title="__('Discard this reminder?')"
+            :confirm-label="__('Discard')"
+            :cancel-label="__('Keep editing')"
+            on-confirm="close()"
+            on-cancel="confirmingDiscard = false"
+        >
+            <span x-text="discardMessage"></span>
+        </x-confirm-dialog>
+    @endif
 </div>

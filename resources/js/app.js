@@ -4,6 +4,26 @@ import './bootstrap';
 // If you need to register Alpine plugins/components, use:
 //   document.addEventListener('alpine:init', () => { ... });
 
+// Keeps the page under an open sheet or dialog from scrolling. Counted, so a dialog
+// opened over a sheet doesn't unlock the page when it closes.
+window.scrollLock = {
+    count: 0,
+    previousOverflow: '',
+
+    acquire() {
+        if (this.count++ === 0) {
+            this.previousOverflow = document.documentElement.style.overflow;
+            document.documentElement.style.overflow = 'hidden';
+        }
+    },
+
+    release() {
+        if (this.count > 0 && --this.count === 0) {
+            document.documentElement.style.overflow = this.previousOverflow;
+        }
+    },
+};
+
 document.addEventListener('alpine:init', () => {
     // Live caption for the Home next-up card; mirrors Home::countdownLabel() so the first tick doesn't jump.
     window.Alpine.data('nextUpCountdown', (scheduledAtMs, texts) => ({
