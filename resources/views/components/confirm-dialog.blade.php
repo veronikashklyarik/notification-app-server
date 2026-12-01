@@ -14,7 +14,10 @@
         : 'bg-danger-tint text-danger';
 @endphp
 
+{{-- Locks the page scroll while shown; destroy() hands the lock back if the dialog is removed while open --}}
 <div
+    x-data="{ scrollLocked: false, destroy() { if (this.scrollLocked) { window.scrollLock.release() } } }"
+    x-effect="const isShown = !! ({{ $show }}); if (isShown !== scrollLocked) { scrollLocked = isShown; isShown ? window.scrollLock.acquire() : window.scrollLock.release() }"
     x-show="{{ $show }}"
     x-cloak
     x-transition:enter="transition ease-out duration-200"

@@ -38,6 +38,18 @@ class NotificationShowTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_the_delete_dialog_locks_the_page_scroll_while_shown(): void
+    {
+        $user = User::factory()->create();
+        $notification = Notification::factory()->for($user)->create();
+
+        Livewire::actingAs($user)
+            ->test(NotificationShow::class, ['notification' => $notification])
+            ->assertSee('Delete')
+            ->assertSeeHtml('window.scrollLock.acquire()')
+            ->assertSeeHtml('window.scrollLock.release()');
+    }
+
     public function test_computes_done_skipped_and_missed_counts(): void
     {
         $user = User::factory()->create();

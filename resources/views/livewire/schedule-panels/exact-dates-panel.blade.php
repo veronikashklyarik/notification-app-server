@@ -158,7 +158,9 @@
         @endif
     @endif
 
-    @include('livewire.partials.add-date-sheet')
+    @if($addingDate)
+        @include('livewire.partials.add-date-sheet')
+    @endif
 
     <x-undo-bar on-undo="$wire.undo()" bottom="bottom-[calc(22px+env(safe-area-inset-bottom))]" />
 </div>

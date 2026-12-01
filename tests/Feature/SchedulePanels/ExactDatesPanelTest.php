@@ -583,4 +583,24 @@ class ExactDatesPanelTest extends TestCase
             ->call('closeAddDate')
             ->assertSet('addingDate', false);
     }
+
+    public function test_add_date_sheet_renders_only_while_open_using_the_shared_sheet(): void
+    {
+        Carbon::setTestNow('2039-07-10 12:00:00');
+        $user = User::factory()->create(['timezone' => 'UTC']);
+        $notification = Notification::factory()->for($user)->specificDates(['2039-07-20'])->create();
+
+        Livewire::actingAs($user)
+            ->test(ExactDatesPanel::class, ['notification' => $notification])
+            ->assertDontSee('Add a date')
+            ->call('openAddDate')
+            ->assertSeeHtml('aria-label="Add a date"')
+            ->assertSeeHtml('wire:click="saveNewDate"')
+            ->assertSeeHtml('window.scrollLock.acquire()')
+            ->assertSeeHtml('onGrabStart($event)')
+            ->assertSeeHtml('max-h-[calc(100%-max(28px,env(safe-area-inset-top)))]')
+            ->assertDontSee('Discard this reminder?')
+            ->call('closeAddDate')
+            ->assertDontSee('Add a date');
+    }
 }
