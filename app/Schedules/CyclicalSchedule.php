@@ -25,8 +25,10 @@ class CyclicalSchedule extends RuleSchedule
             ]);
         }
 
-        if ($unit === 'weeks' && ! empty($notification->cyclical_week_days)) {
-            $sorted = $notification->cyclical_week_days ?? [];
+        $start = $this->startDay($notification, $notification->user->timezone ?? 'UTC');
+
+        if ($unit === 'weeks') {
+            $sorted = $this->cyclicalWeekDays($notification, $start);
             sort($sorted);
             $names = implode(', ', array_map(fn ($d) => $dayNames[(int) $d] ?? $d, $sorted));
 
@@ -53,6 +55,10 @@ class CyclicalSchedule extends RuleSchedule
             return trans_choice('Every :count month on the :pos :day|Every :count months on the :pos :day', $value, ['count' => $value, 'pos' => $pos, 'day' => $day]);
         }
 
+        if ($unit === 'months') {
+            return trans_choice('Every :count month on the :days|Every :count months on the :days', $value, ['count' => $value, 'days' => $this->ordinal($start->day)]);
+        }
+
         if ($unit === 'years' && ! empty($notification->cyclical_year_months)) {
             $monthNames = [1 => __('Jan'), 2 => __('Feb'), 3 => __('Mar'), 4 => __('Apr'), 5 => __('May'), 6 => __('Jun'), 7 => __('Jul'), 8 => __('Aug'), 9 => __('Sep'), 10 => __('Oct'), 11 => __('Nov'), 12 => __('Dec')];
             $sorted = $notification->cyclical_year_months ?? [];
@@ -75,8 +81,6 @@ class CyclicalSchedule extends RuleSchedule
         }
 
         return match ($unit) {
-            'weeks' => trans_choice('Every :count week|Every :count weeks', $value, ['count' => $value]),
-            'months' => trans_choice('Every :count month|Every :count months', $value, ['count' => $value]),
             'years' => trans_choice('Every :count year|Every :count years', $value, ['count' => $value]),
             default => trans_choice('Every :count day|Every :count days', $value, ['count' => $value]),
         };
@@ -143,115 +147,97 @@ class CyclicalSchedule extends RuleSchedule
     {
         $unit = $notification->cyclical_unit ?? 'days';
 
-        if ($unit === 'weeks' && ! empty($notification->cyclical_week_days)) {
-            if (! in_array($date->isoWeekday(), array_map('intval', $notification->cyclical_week_days))) {
-                return false;
-            }
-
-            return $this->isActiveCyclicalWeek($notification, $date, $timezone);
+        if ($unit === 'weeks') {
+            return $this->isCyclicalWeekDay($notification, $date, $timezone);
         }
 
-        if ($unit === 'months') {
-            if ($notification->cyclical_month_type === 'each' && ! empty($notification->cyclical_month_days)) {
-                return in_array($date->day, array_map('intval', $notification->cyclical_month_days));
+        if ($unit === 'months' || $unit === 'years') {
+            foreach ($this->scheduleDaysInMonth($notification, $date, $timezone) as $day) {
+                if ($date->isSameDay($day)) {
+                    return true;
+                }
             }
 
-            if ($notification->cyclical_month_type === 'on_the'
-                && $notification->cyclical_month_position
-                && $notification->cyclical_month_weekday) {
-                $target = $this->getNthWeekdayOfMonth(
-                    $date->copy(),
-                    $notification->cyclical_month_position,
-                    (int) $notification->cyclical_month_weekday,
-                );
-
-                return $date->isSameDay($target);
-            }
+            return false;
         }
 
-        if ($unit === 'years' && ! empty($notification->cyclical_year_months)) {
-            if (! in_array($date->month, array_map('intval', $notification->cyclical_year_months))) {
-                return false;
-            }
+        $daysSinceStart = (int) $this->startDay($notification, $timezone)->diffInDays($date->copy()->startOfDay());
 
-            if ($notification->cyclical_year_use_weekday
-                && $notification->cyclical_month_position
-                && $notification->cyclical_month_weekday) {
-                $target = $this->getNthWeekdayOfMonth(
-                    $date->copy(),
-                    $notification->cyclical_month_position,
-                    (int) $notification->cyclical_month_weekday,
-                );
-
-                return $date->isSameDay($target);
-            }
-
-            $anchor = $notification->starts_at
-                ? $notification->starts_at->copy()->setTimezone($timezone)
-                : $date;
-            $targetDay = $notification->cyclical_year_day
-                ? min((int) $notification->cyclical_year_day, $date->daysInMonth)
-                : min($anchor->day, $date->daysInMonth);
-
-            return $date->day === $targetDay;
-        }
-
-        return true;
+        return $daysSinceStart >= 0 && $daysSinceStart % $this->cycleLength($notification) === 0;
     }
 
-    private function isActiveCyclicalWeek(Notification $notification, Carbon $date, string $timezone): bool
+    /**
+     * On the picked week days, or on the start's week day when none is
+     * picked, in every Nth week counted from the start's week.
+     */
+    private function isCyclicalWeekDay(Notification $notification, Carbon $date, string $timezone): bool
     {
-        $cyclicalValue = max(1, $notification->cyclical_value ?? 1);
-        $anchor = $notification->starts_at
-            ? $notification->starts_at->copy()->setTimezone($timezone)->startOfWeek(Carbon::MONDAY)
-            : $date->copy()->startOfWeek(Carbon::MONDAY);
+        $start = $this->startDay($notification, $timezone);
 
-        $weeksSinceAnchor = (int) $anchor->diffInWeeks($date->copy()->startOfWeek(Carbon::MONDAY));
+        if (! in_array($date->isoWeekday(), $this->cyclicalWeekDays($notification, $start))) {
+            return false;
+        }
 
-        return $weeksSinceAnchor % $cyclicalValue === 0;
+        $weeksSinceStart = (int) $start->copy()->startOfWeek(Carbon::MONDAY)
+            ->diffInWeeks($date->copy()->startOfWeek(Carbon::MONDAY));
+
+        return $weeksSinceStart >= 0 && $weeksSinceStart % $this->cycleLength($notification) === 0;
     }
 
-    private function nextCyclicalDate(Notification $notification, Carbon $base, string $timezone): ?Carbon
+    /**
+     * @return array<int, int>
+     */
+    private function cyclicalWeekDays(Notification $notification, Carbon $start): array
     {
-        $value = max(1, $notification->cyclical_value ?? 1);
-        $unit = $notification->cyclical_unit ?? 'weeks';
-
-        if ($unit === 'weeks' && ! empty($notification->cyclical_week_days)) {
-            return $this->nextCyclicalWeeklyDate($notification, $base, $timezone);
-        }
-
-        if ($unit === 'months') {
-            return $this->nextCyclicalMonthlyDate($notification, $base, $value);
-        }
-
-        if ($unit === 'years') {
-            return $this->nextCyclicalYearlyDate($notification, $base, $value, $timezone);
-        }
-
-        return match ($unit) {
-            'days' => $base->copy()->addDays($value)->startOfDay(),
-            'weeks' => $base->copy()->addWeeks($value)->startOfDay(),
-            default => $base->copy()->addWeeks($value)->startOfDay(),
-        };
+        return empty($notification->cyclical_week_days)
+            ? [$start->isoWeekday()]
+            : array_map('intval', $notification->cyclical_week_days);
     }
 
-    private function nextCyclicalWeeklyDate(Notification $notification, Carbon $base, string $timezone): ?Carbon
+    /**
+     * Day and week cycles are looked up day by day; the window always holds
+     * at least one whole cycle.
+     */
+    private function nextCyclicalDate(Notification $notification, Carbon $date, string $timezone): ?Carbon
     {
-        $days = array_map('intval', $notification->cyclical_week_days ?? []);
-        $cyclicalValue = max(1, $notification->cyclical_value ?? 1);
-        $anchor = $notification->starts_at
-            ? $notification->starts_at->copy()->setTimezone($timezone)->startOfWeek(Carbon::MONDAY)
-            : $base->copy()->startOfWeek(Carbon::MONDAY);
+        $unit = $notification->cyclical_unit ?? 'days';
 
-        $maxSearch = ($cyclicalValue * 7) + 7;
-        $candidate = $base->copy()->addDay()->startOfDay();
+        if ($unit === 'months' || $unit === 'years') {
+            return $this->nextCyclicalMonthDay($notification, $date, $timezone);
+        }
 
-        for ($i = 0; $i < $maxSearch; $i++, $candidate->addDay()) {
-            if (in_array($candidate->isoWeekday(), $days)) {
-                $weeksSinceAnchor = (int) $anchor->diffInWeeks($candidate->copy()->startOfWeek(Carbon::MONDAY));
+        $start = $this->startDay($notification, $timezone);
+        $candidate = $date->copy()->addDay()->startOfDay();
 
-                if ($weeksSinceAnchor % $cyclicalValue === 0) {
-                    return $candidate->copy()->startOfDay();
+        if ($candidate->lt($start)) {
+            $candidate = $start->copy();
+        }
+
+        $cycle = $this->cycleLength($notification);
+        $daysToSearch = $unit === 'weeks' ? ($cycle + 1) * 7 : $cycle;
+
+        for ($i = 0; $i < $daysToSearch; $i++, $candidate->addDay()) {
+            if ($this->isValidCyclicalDay($notification, $candidate, $timezone)) {
+                return $candidate->copy();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Month and year cycles are looked up month by month.
+     */
+    private function nextCyclicalMonthDay(Notification $notification, Carbon $date, string $timezone): ?Carbon
+    {
+        $after = $date->copy()->startOfDay();
+        $month = $after->copy()->startOfMonth();
+        $monthsToSearch = ($notification->cyclical_unit === 'years' ? 12 : 1) * ($this->cycleLength($notification) + 1);
+
+        for ($i = 0; $i <= $monthsToSearch; $i++, $month->addMonthNoOverflow()) {
+            foreach ($this->scheduleDaysInMonth($notification, $month, $timezone) as $day) {
+                if ($day->gt($after)) {
+                    return $day;
                 }
             }
         }
@@ -259,95 +245,91 @@ class CyclicalSchedule extends RuleSchedule
         return null;
     }
 
-    private function nextCyclicalMonthlyDate(Notification $notification, Carbon $base, int $value): Carbon
+    /**
+     * The days a month or year cycle notifies on in the month of $date,
+     * earliest first. Months and years are counted from the start, so the
+     * months the cycle skips have none.
+     *
+     * @return array<int, Carbon>
+     */
+    private function scheduleDaysInMonth(Notification $notification, Carbon $date, string $timezone): array
     {
-        if ($notification->cyclical_month_type === 'each' && ! empty($notification->cyclical_month_days)) {
-            $targetDays = array_map('intval', $notification->cyclical_month_days);
-            sort($targetDays);
+        $start = $this->startDay($notification, $timezone);
+        $month = $date->copy()->startOfMonth();
+        $cycle = $this->cycleLength($notification);
 
-            foreach ($targetDays as $day) {
-                $candidate = $base->copy()->day(min($day, $base->daysInMonth))->startOfDay();
+        if ($notification->cyclical_unit === 'years') {
+            $yearsSinceStart = $month->year - $start->year;
+            $months = empty($notification->cyclical_year_months)
+                ? [$start->month]
+                : array_map('intval', $notification->cyclical_year_months);
 
-                if ($candidate->gt($base->copy()->startOfDay())) {
-                    return $candidate;
-                }
+            if ($yearsSinceStart < 0 || $yearsSinceStart % $cycle !== 0 || ! in_array($month->month, $months)) {
+                return [];
             }
 
-            $next = $base->copy()->addMonths($value)->startOfMonth();
+            $days = [$this->yearlyDayInMonth($notification, $month, $start)];
+        } else {
+            $monthsSinceStart = ($month->year - $start->year) * 12 + $month->month - $start->month;
 
-            return $next->day(min($targetDays[0], $next->daysInMonth))->startOfDay();
+            if ($monthsSinceStart < 0 || $monthsSinceStart % $cycle !== 0) {
+                return [];
+            }
+
+            $days = $this->monthlyDaysInMonth($notification, $month, $start);
         }
 
+        return array_values(array_filter($days, fn (Carbon $day) => $day->gte($start)));
+    }
+
+    /**
+     * The picked days of the month (the 31st falls on the last day of a
+     * shorter month), the Nth weekday, or the start's day when neither is set.
+     *
+     * @return array<int, Carbon>
+     */
+    private function monthlyDaysInMonth(Notification $notification, Carbon $month, Carbon $start): array
+    {
         if ($notification->cyclical_month_type === 'on_the'
             && $notification->cyclical_month_position
             && $notification->cyclical_month_weekday) {
-            $candidateThisMonth = $this->getNthWeekdayOfMonth(
-                $base->copy(),
+            return [$this->getNthWeekdayOfMonth(
+                $month,
                 $notification->cyclical_month_position,
                 (int) $notification->cyclical_month_weekday,
-            );
-
-            if ($candidateThisMonth->gt($base->copy()->startOfDay())) {
-                return $candidateThisMonth;
-            }
-
-            $next = $base->copy()->addMonths($value);
-
-            return $this->getNthWeekdayOfMonth(
-                $next,
-                $notification->cyclical_month_position,
-                (int) $notification->cyclical_month_weekday,
-            );
+            )];
         }
 
-        return $base->copy()->addMonths($value)->startOfDay();
+        $dayNumbers = $notification->cyclical_month_type === 'each' && ! empty($notification->cyclical_month_days)
+            ? array_map('intval', $notification->cyclical_month_days)
+            : [$start->day];
+
+        $days = array_unique(array_map(fn (int $day) => min($day, $month->daysInMonth), $dayNumbers));
+        sort($days);
+
+        return array_map(fn (int $day) => $month->copy()->day($day), $days);
     }
 
-    private function nextCyclicalYearlyDate(Notification $notification, Carbon $base, int $value, string $timezone): Carbon
+    private function yearlyDayInMonth(Notification $notification, Carbon $month, Carbon $start): Carbon
     {
-        $months = array_map('intval', $notification->cyclical_year_months ?? []);
-        sort($months);
-
-        if (empty($months)) {
-            return $base->copy()->addYears($value)->startOfDay();
-        }
-
-        $anchor = $notification->starts_at
-            ? $notification->starts_at->copy()->setTimezone($timezone)
-            : $base;
-
-        foreach ($months as $month) {
-            $candidate = $this->getYearlyMonthTarget($notification, $base->year, $month, $anchor, $timezone);
-
-            if ($candidate->gt($base->copy()->startOfDay())) {
-                return $candidate;
-            }
-        }
-
-        $nextYear = $base->year + $value;
-
-        return $this->getYearlyMonthTarget($notification, $nextYear, $months[0], $anchor, $timezone);
-    }
-
-    private function getYearlyMonthTarget(Notification $notification, int $year, int $month, Carbon $anchor, string $timezone = 'UTC'): Carbon
-    {
-        $baseMonth = Carbon::create($year, $month, 1, 0, 0, 0, $timezone)->startOfDay();
-
         if ($notification->cyclical_year_use_weekday
             && $notification->cyclical_month_position
             && $notification->cyclical_month_weekday) {
             return $this->getNthWeekdayOfMonth(
-                $baseMonth,
+                $month,
                 $notification->cyclical_month_position,
                 (int) $notification->cyclical_month_weekday,
             );
         }
 
-        $day = $notification->cyclical_year_day
-            ? min((int) $notification->cyclical_year_day, $baseMonth->daysInMonth)
-            : min($anchor->day, $baseMonth->daysInMonth);
+        $day = $notification->cyclical_year_day ? (int) $notification->cyclical_year_day : $start->day;
 
-        return $baseMonth->copy()->day($day)->startOfDay();
+        return $month->copy()->day(min($day, $month->daysInMonth));
+    }
+
+    private function cycleLength(Notification $notification): int
+    {
+        return max(1, $notification->cyclical_value ?? 1);
     }
 
     private function getNthWeekdayOfMonth(Carbon $base, string $position, int $weekday): Carbon

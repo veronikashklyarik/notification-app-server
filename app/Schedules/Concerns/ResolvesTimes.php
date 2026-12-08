@@ -28,12 +28,14 @@ trait ResolvesTimes
     }
 
     /**
-     * The day the schedule counts from: its start date, or today when it has none.
+     * The day the schedule counts from: its start date, or the day it was
+     * created when it has none. Intervals are counted from this day, so it
+     * must not move when the events are rebuilt.
      */
     protected function startDay(Notification $notification, string $timezone): Carbon
     {
-        return $notification->starts_at
-            ? $notification->starts_at->copy()->setTimezone($timezone)->startOfDay()
-            : now($timezone)->startOfDay();
+        $anchor = $notification->starts_at ?? $notification->created_at ?? now();
+
+        return Carbon::instance($anchor)->setTimezone($timezone)->startOfDay();
     }
 }
