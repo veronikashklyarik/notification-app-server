@@ -424,6 +424,28 @@ class FlexibleScheduleTest extends TestCase
         $this->assertStringContainsString('Wed', $label);
     }
 
+    public function test_cyclical_weekly_without_days_frequency_label_names_the_starts_week_day(): void
+    {
+        $notification = Notification::factory()->cyclical(2, 'weeks')->make([
+            'cyclical_week_days' => [],
+            'starts_at' => '2039-07-04',
+            'times' => ['08:00'],
+        ]);
+
+        $this->assertSame('Every 2 weeks on Mon at 08:00', $notification->frequency_label);
+    }
+
+    public function test_cyclical_monthly_without_a_day_frequency_label_names_the_starts_day(): void
+    {
+        $notification = Notification::factory()->cyclical(1, 'months')->make([
+            'cyclical_month_type' => null,
+            'starts_at' => '2039-05-04',
+            'times' => ['08:00'],
+        ]);
+
+        $this->assertSame('Every 1 month on the 4th at 08:00', $notification->frequency_label);
+    }
+
     public function test_cyclical_monthly_each_frequency_label(): void
     {
         $notification = Notification::factory()->cyclical(1, 'months')->make([

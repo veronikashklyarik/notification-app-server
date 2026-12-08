@@ -93,11 +93,12 @@ class CyclicalForm extends ScheduleForm
 
         if ($unit === 'weeks') {
             $base = trans_choice('Every :count week|Every :count weeks', $n, ['count' => $n]);
-            if (! empty($draft->cyclical_week_days)) {
-                $sorted = $draft->cyclical_week_days;
-                sort($sorted);
-                $base .= ' '.__('on').' '.implode(', ', array_map(fn ($d) => $dayNames[(int) $d] ?? $d, $sorted));
-            }
+            // With no day picked it repeats on the start's week day.
+            $sorted = ! empty($draft->cyclical_week_days)
+                ? $draft->cyclical_week_days
+                : [($draft->starts_at ?? now())->isoWeekday()];
+            sort($sorted);
+            $base .= ' '.__('on').' '.implode(', ', array_map(fn ($d) => $dayNames[(int) $d] ?? $d, $sorted));
 
             return $base.$allTimes.'.'.$this->trailingClause($draft);
         }

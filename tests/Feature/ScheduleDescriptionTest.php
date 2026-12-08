@@ -138,6 +138,25 @@ class ScheduleDescriptionTest extends TestCase
         );
     }
 
+    public function test_cyclical_weeks_description_without_weekdays_names_the_starts_week_day(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)
+            ->test(NotificationCreate::class)
+            ->set('schedule_type', 'cyclical')
+            ->set('cyclical_unit', 'weeks')
+            ->set('cyclical_value', 2)
+            ->set('cyclical_week_days', [])
+            ->set('starts_at', '2039-07-04')
+            ->set('times', ['09:00']);
+
+        $this->assertSame(
+            'Every 2 weeks on Mon at 09:00.',
+            $component->get('scheduleDescription')
+        );
+    }
+
     public function test_cyclical_months_each_description(): void
     {
         $user = User::factory()->create();
